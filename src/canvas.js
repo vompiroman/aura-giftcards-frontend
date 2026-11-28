@@ -57,6 +57,7 @@ const marketingConsentBanner = document.getElementById("marketing-consent-banner
 const funnel = createCheckoutFunnel({
   settings: localStorage,
   session: sessionStorage,
+  guestLoginStart: import.meta.env.VITE_CHECKOUT_GUEST_LOGIN_AB_START,
   uuid: () => crypto.randomUUID(),
   send: async (payload, signal) => (await fetch("/api/checkout-funnel", {
     method: "POST",
@@ -205,6 +206,7 @@ function saveConsentPreferences(measurement) {
   funnel.setConsent(measurement);
   marketingConsentBanner.classList.add("hidden");
   if (measurement) recordCheckoutView();
+  else renderGuestLoginLabel();
   consentOpener?.focus({ preventScroll: true });
   consentOpener = null;
 }
@@ -1482,7 +1484,16 @@ marketingConsentBanner.addEventListener("keydown", event => {
 
     let currentCheckoutStep = 1;
 
+    function renderGuestLoginLabel() {
+      const button = document.querySelector('#checkout-auth-gate [data-auth-panel-target="signin"]');
+      const eligible = activeRoute === "cart" && cart.length && !currentUser && !sessionCheckPending && !document.hidden;
+      const variant = eligible ? funnel.guestLoginVariant() : "A";
+      const label = t(variant === "B" ? "Se connecter et reprendre mon panier" : "Se connecter");
+      if (button.textContent !== label) button.textContent = label;
+    }
+
     function recordCheckoutView() {
+      renderGuestLoginLabel();
       const landing = landingRoutes[activeRoute];
       if (landing) {
         void funnel.track("product_view", [landing.service]);
@@ -1544,6 +1555,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       }
       const revision = authRevision;
       const submit = document.getElementById("to-payment");
+      const exposureId = funnel.guestLoginExposureId();
       const attempt = saveCheckoutProfile({ quiet: true });
       checkoutProfileSubmit = attempt;
       submit.disabled = true;
@@ -1553,6 +1565,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       submit.disabled = false;
       if (revision !== authRevision || activeRoute !== "cart" || !cart.length) return;
       if (!profileSaved) {
+        funnel.trackGuestLoginError("guest_login_checkout_error", exposureId);
         showToast(profileSaveStatus?.textContent || "Impossible d’enregistrer ces informations.");
         return;
       }
@@ -1587,6 +1600,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       }
       const originalLabel = button.innerHTML;
       const revision = authRevision;
+      const exposureId = funnel.guestLoginExposureId();
       checkoutBusy = true;
       button.disabled = true;
       button.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Préparation…';
@@ -1660,6 +1674,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         window.location.assign(invoice.payment_url);
       } catch (error) {
         if (revision !== authRevision) return;
+        funnel.trackGuestLoginError("guest_login_checkout_error", exposureId);
         reportClientError({
           event: "checkout",
           message: error instanceof Error ? error.message : "Checkout preparation failed",
@@ -2981,6 +2996,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       const form = event.currentTarget;
       const submitButton = form.querySelector('button[type="submit"]');
       const originalLabel = submitButton.textContent;
+      const exposureId = cart.length ? funnel.guestLoginExposureId() : undefined;
       submitButton.disabled = true;
       submitButton.textContent = "Connexion…";
       try {
@@ -3006,6 +3022,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         showRoute(nextRoute, undefined, { replace: true });
         if (nextRoute === "cart") setCheckoutStep(1);
       } catch (error) {
+        funnel.trackGuestLoginError("guest_login_auth_error", exposureId);
         setAuthFeedback(error.message || "Connexion impossible.");
       } finally {
         submitButton.disabled = false;
@@ -3127,6 +3144,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       updateRouteMetadata(activeRoute);
       updateCrawlableLinks(activeRoute);
       updateCart();
+      renderGuestLoginLabel();
       updateMobileMenuLabel();
       if (stockProfiles) syncStockProfileRows();
       if (activeRoute === "order" && currentUser) loadMyOrders();
@@ -3212,7 +3230,10 @@ marketingConsentBanner.addEventListener("keydown", event => {
     updateCart();
     showLocationRoute();
     void funnel.flush();
-    window.addEventListener("storage", () => funnel.syncConsent());
+    window.addEventListener("storage", event => {
+      funnel.syncConsent();
+      if (!event.key || event.key === "aura_checkout_measurement") renderGuestLoginLabel();
+    });
     void sessionRecovery.check();
     window.addEventListener("online", () => {
       void sessionRecovery.check({ force: true });
@@ -3220,5 +3241,6 @@ marketingConsentBanner.addEventListener("keydown", event => {
     });
     window.addEventListener("focus", () => { void sessionRecovery.check(); });
     document.addEventListener("visibilitychange", () => {
+      renderGuestLoginLabel();
       if (document.visibilityState === "visible") void sessionRecovery.check();
     });

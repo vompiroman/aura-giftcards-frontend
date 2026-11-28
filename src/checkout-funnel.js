@@ -4,10 +4,14 @@ const OUTBOX_KEY = "aura_checkout_outbox";
 const DAY_MS = 86_400_000;
 const SERVICES = new Set(["netflix", "spotify", "crunchyroll", "snapchat"]);
 const RETRY_DELAYS = [2_000, 5_000, 10_000, 30_000, 60_000];
+const GUEST_LOGIN_EXPOSURE = "guest_login_exposure";
 
 export function createCheckoutFunnel({
   settings, session, uuid, send, now = Date.now, schedule = setTimeout, cancel = clearTimeout,
+  guestLoginStart,
 }) {
+  const experimentStart = Date.parse(guestLoginStart);
+  const experimentEnd = experimentStart + 28 * DAY_MS;
   function read(storage, key) {
     try { return JSON.parse(storage.getItem(key)); } catch { return null; }
   }
@@ -108,5 +112,43 @@ export function createCheckoutFunnel({
     return flush();
   }
 
-  return { consent, setConsent, syncConsent, track, flush, id: () => current()?.id, reset };
+  function queueGuestLoginEvent(active, kind, timestamp) {
+    if (active.seen.includes(kind)) return;
+    outbox.push({
+      expires: active.expires,
+      event: {
+        journey_id: active.id, experiment_event: kind,
+        occurred_at: timestamp, journey_expires_at: active.expires,
+      },
+    });
+    saveOutbox();
+    active.seen.push(kind);
+    write(session, JOURNEY_KEY, active);
+    void flush();
+  }
+
+  function guestLoginVariant() {
+    const timestamp = now();
+    if (!(timestamp >= experimentStart && timestamp < experimentEnd + DAY_MS) || consent() !== true) return "A";
+    if (timestamp >= experimentEnd && !(journey?.expires > timestamp && journey.seen?.includes(GUEST_LOGIN_EXPOSURE))) return "A";
+    const active = current();
+    queueGuestLoginEvent(active, GUEST_LOGIN_EXPOSURE, timestamp);
+    // The first nibble of the existing random v4 UUID is uniformly distributed.
+    return parseInt(active.id[0], 16) < 8 ? "A" : "B";
+  }
+
+  function guestLoginExposureId() {
+    if (Number.isFinite(experimentStart) && consent() === true && journey?.expires > now()
+      && journey.seen?.includes(GUEST_LOGIN_EXPOSURE)) return journey.id;
+  }
+
+  function trackGuestLoginError(kind, exposureId) {
+    if (!exposureId || guestLoginExposureId() !== exposureId) return;
+    queueGuestLoginEvent(journey, kind, now());
+  }
+
+  return {
+    consent, setConsent, syncConsent, track, flush, id: () => current()?.id, reset,
+    guestLoginVariant, guestLoginExposureId, trackGuestLoginError,
+  };
 }

@@ -1,4 +1,6 @@
 const phrases = [
+  ["Se connecter et reprendre mon panier", "Sign in and return to my cart", "سجّل الدخول للعودة إلى سلتك"],
+  ["Lors d’un test du panier, le même identifiant peut servir à mesurer la version du bouton affichée et les erreurs de connexion ou de commande.", "During a cart test, the same ID may be used to measure which button version was shown and whether sign-in or checkout errors occurred.", "أثناء اختبار السلة، قد يُستخدم المعرّف نفسه لقياس نسخة الزر المعروضة وأخطاء تسجيل الدخول أو إتمام الطلب."],
   ["Cartes CIB et Edahabia via SlickPay", "CIB and Edahabia cards via SlickPay", "بطاقتا CIB والذهبية عبر SlickPay"],
   ["Activation sur ton compte après confirmation du paiement.", "We activate the subscription on your account once payment is confirmed.", "نفعّل الاشتراك على حسابك بعد تأكيد الدفع."],
   ["Prépare ton nom d’utilisateur Snapchat et ajoute @aura-stream avant de payer.", "Have your Snapchat username ready and add @aura-stream before paying.", "جهّز اسم مستخدم Snapchat وأضف @aura-stream قبل الدفع."],
