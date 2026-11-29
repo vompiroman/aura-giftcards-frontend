@@ -170,6 +170,17 @@ if (serializedVercel.includes("unsafe-inline") || serializedVercel.includes("uns
 if (!serializedVercel.includes("https://aura-giftcards-api.onrender.com/api/:path*")) {
   throw new Error("Le proxy API Vercel est absent");
 }
+// The visitor address and the shared secret must come only from middleware.js,
+// together. A secret added by vercel.json would travel with a header that a
+// visitor can forge (seen on 29 November 2026 with x-vercel-forwarded-for).
+if (/x-aura-proxy-secret|AURA_PROXY_SECRET|"transforms"/i.test(vercel)) {
+  throw new Error("Le secret du proxy API doit être posé par middleware.js, pas par vercel.json");
+}
+const proxyMiddleware = await read("../middleware.js");
+for (const required of ['matcher: "/api/:path*"', "headers.delete(CLIENT_IP_HEADER)", "headers.delete(PROXY_SECRET_HEADER)",
+  "ipAddress(request)", "next({ request: { headers } })"]) {
+  if (!proxyMiddleware.includes(required)) throw new Error(`Middleware du proxy API incomplet : ${required}`);
+}
 if (!app.includes('const API_BASE = "/api"')) {
   throw new Error("Le frontend ne passe pas par le proxy API de même origine");
 }
