@@ -167,8 +167,24 @@ for (const header of ["Content-Security-Policy", "X-Frame-Options", "max-age=315
 if (serializedVercel.includes("unsafe-inline") || serializedVercel.includes("unsafe-eval")) {
   throw new Error("La CSP Vercel autorise encore du JavaScript ou CSS inline");
 }
-if (!serializedVercel.includes("https://aura-giftcards-api.onrender.com/api/:path*")) {
+// The API proxy is a `routes` entry because only routes can add a request
+// header from an environment variable. The API trusts the visitor IP sent by
+// Vercel only when this header matches its TRUSTED_PROXY_SECRET.
+const apiRoutes = (vercelConfig.routes || []).filter(route => route.src === "/api/(.*)");
+if (apiRoutes.length !== 1 || apiRoutes[0].dest !== "https://aura-giftcards-api.onrender.com/api/$1") {
   throw new Error("Le proxy API Vercel est absent");
+}
+const proxySecret = (apiRoutes[0].transforms || []).find(transform => transform.type === "request.headers"
+  && transform.op === "set" && transform.target?.key === "x-aura-proxy-secret");
+if (!proxySecret || proxySecret.args !== "$AURA_PROXY_SECRET"
+  || JSON.stringify(proxySecret.env) !== JSON.stringify(["AURA_PROXY_SECRET"])) {
+  throw new Error("Le proxy API Vercel n'envoie pas le secret partagé avec l'API");
+}
+if (serializedVercel.includes("aura-giftcards-api.onrender.com/api/:path*")) {
+  throw new Error("Une ancienne réécriture API sans secret subsiste");
+}
+if (/[A-Za-z0-9_-]{32,}/.test(JSON.stringify(apiRoutes[0].transforms))) {
+  throw new Error("Le secret du proxy API ne doit pas être écrit dans vercel.json");
 }
 if (!app.includes('const API_BASE = "/api"')) {
   throw new Error("Le frontend ne passe pas par le proxy API de même origine");
