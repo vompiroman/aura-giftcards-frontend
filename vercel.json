@@ -49,21 +49,10 @@
     {
       "source": "/legal",
       "destination": "/legal/index.html"
-    }
-  ],
-  "routes": [
+    },
     {
-      "src": "/api/(.*)",
-      "dest": "https://aura-giftcards-api.onrender.com/api/$1",
-      "transforms": [
-        {
-          "type": "request.headers",
-          "op": "set",
-          "target": { "key": "x-aura-proxy-secret" },
-          "args": "$AURA_PROXY_SECRET",
-          "env": ["AURA_PROXY_SECRET"]
-        }
-      ]
+      "source": "/api/:path*",
+      "destination": "https://aura-giftcards-api.onrender.com/api/:path*"
     }
   ],
   "headers": [

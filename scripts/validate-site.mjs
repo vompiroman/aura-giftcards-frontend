@@ -167,24 +167,19 @@ for (const header of ["Content-Security-Policy", "X-Frame-Options", "max-age=315
 if (serializedVercel.includes("unsafe-inline") || serializedVercel.includes("unsafe-eval")) {
   throw new Error("La CSP Vercel autorise encore du JavaScript ou CSS inline");
 }
-// The API proxy is a `routes` entry because only routes can add a request
-// header from an environment variable. The API trusts the visitor IP sent by
-// Vercel only when this header matches its TRUSTED_PROXY_SECRET.
-const apiRoutes = (vercelConfig.routes || []).filter(route => route.src === "/api/(.*)");
-if (apiRoutes.length !== 1 || apiRoutes[0].dest !== "https://aura-giftcards-api.onrender.com/api/$1") {
+if (!serializedVercel.includes("https://aura-giftcards-api.onrender.com/api/:path*")) {
   throw new Error("Le proxy API Vercel est absent");
 }
-const proxySecret = (apiRoutes[0].transforms || []).find(transform => transform.type === "request.headers"
-  && transform.op === "set" && transform.target?.key === "x-aura-proxy-secret");
-if (!proxySecret || proxySecret.args !== "$AURA_PROXY_SECRET"
-  || JSON.stringify(proxySecret.env) !== JSON.stringify(["AURA_PROXY_SECRET"])) {
-  throw new Error("Le proxy API Vercel n'envoie pas le secret partagé avec l'API");
+// The visitor address and the shared secret must come only from middleware.js,
+// together. A secret added by vercel.json would travel with a header that a
+// visitor can forge (seen on 29 November 2026 with x-vercel-forwarded-for).
+if (/x-aura-proxy-secret|AURA_PROXY_SECRET|"transforms"/i.test(vercel)) {
+  throw new Error("Le secret du proxy API doit être posé par middleware.js, pas par vercel.json");
 }
-if (serializedVercel.includes("aura-giftcards-api.onrender.com/api/:path*")) {
-  throw new Error("Une ancienne réécriture API sans secret subsiste");
-}
-if (/[A-Za-z0-9_-]{32,}/.test(JSON.stringify(apiRoutes[0].transforms))) {
-  throw new Error("Le secret du proxy API ne doit pas être écrit dans vercel.json");
+const proxyMiddleware = await read("../middleware.js");
+for (const required of ['matcher: "/api/:path*"', "headers.delete(CLIENT_IP_HEADER)", "headers.delete(PROXY_SECRET_HEADER)",
+  "ipAddress(request)", "next({ request: { headers } })"]) {
+  if (!proxyMiddleware.includes(required)) throw new Error(`Middleware du proxy API incomplet : ${required}`);
 }
 if (!app.includes('const API_BASE = "/api"')) {
   throw new Error("Le frontend ne passe pas par le proxy API de même origine");
