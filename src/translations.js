@@ -697,6 +697,7 @@ const phrases = [
   ["Aucun email Netflix récent trouvé. Assurez-vous d'avoir demandé le code sur Netflix puis réessayez dans quelques secondes.", "No recent Netflix email was found. Make sure you requested the code on Netflix, then try again in a few seconds.", "لم يتم العثور على رسالة Netflix حديثة. تأكد من طلب الرمز على Netflix ثم حاول مجدداً بعد بضع ثوانٍ."],
   ["Aucun rappel nécessaire aujourd'hui.", "No reminder is needed today.", "لا حاجة إلى تذكير اليوم."],
   ["Aucune modification valide n’a été fournie.", "No valid changes were provided.", "لم يتم تقديم أي تعديل صالح."],
+  ["Ce code couvre la totalité de la commande et ne peut pas être utilisé pour un paiement en ligne.", "This code covers the full order amount and cannot be used for an online payment.", "يغطي هذا الرمز كامل قيمة الطلب ولا يمكن استخدامه للدفع عبر الإنترنت."],
   ["Ce code promo existe déjà ou est invalide.", "This promo code already exists or is invalid.", "رمز التخفيض موجود مسبقاً أو غير صالح."],
   ["Ce compte est attribué et ne peut pas être supprimé.", "This account is assigned and cannot be deleted.", "هذا الحساب مخصّص ولا يمكن حذفه."],
   ["Ce compte n'est plus supprimable.", "This account can no longer be deleted.", "لم يعد من الممكن حذف هذا الحساب."],

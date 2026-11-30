@@ -68,6 +68,8 @@ const requiredDynamicMessages = [
   "Non payé",
   "Échoué",
   "Statut de paiement inconnu",
+  // API PROMO_COVERS_TOTAL error, shown by /validate-promo and /create-order.
+  "Ce code couvre la totalité de la commande et ne peut pas être utilisé pour un paiement en ligne.",
 ];
 
 for (const message of requiredDynamicMessages) {
