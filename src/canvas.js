@@ -171,6 +171,7 @@ let adminLoaded = false;
 const adminSecurity = createAdminSecurity({ api: apiRequest, t, onVerified: () => void loadAdminDashboard() });
 let adminRevenueReport = null;
 let adminInventory = [];
+let adminStockFilter = "all";
 const expandedStockAccounts = new Set();
 const netflixLoginRequests = new Map();
 
@@ -2139,14 +2140,24 @@ marketingConsentBanner.addEventListener("keydown", event => {
               select.value = target.status;
               return;
             }
+            if (target && !target.partner_wallet_paid && select.value === "cancelled"
+              && !window.confirm(t("Annuler cette commande ? Le paiement reste enregistré et aucun remboursement SlickPay n’est lancé. Les profils Netflix attribués passeront « À nettoyer » dans le stock."))) {
+              select.value = target.status;
+              return;
+            }
             select.disabled = true;
             try {
               const result = await apiRequest("/admin/update-order-status", {
                 method: "POST",
                 body: JSON.stringify({ order_id: select.dataset.orderId, status: select.value })
               });
-              showToast(result?.wallet_refunded ? "Portefeuille remboursé." : "Statut de la commande mis à jour");
-              await Promise.all([loadAdminOrders(), loadAdminOverview(), loadAdminAudit()]);
+              const cleanupProfiles = Number(result?.cleanup_profiles || 0);
+              showToast(result?.wallet_refunded
+                ? "Portefeuille remboursé."
+                : cleanupProfiles > 0
+                  ? t("Commande annulée. Profils Netflix à nettoyer : {count}.", { count: formatLocalizedNumber(cleanupProfiles) })
+                  : "Statut de la commande mis à jour");
+              await Promise.all([loadAdminOrders(), loadAdminOverview(), loadAdminAudit(), loadAdminInventory()]);
             } catch (error) {
               showToast(error.message || "Mise à jour impossible");
               await loadAdminOrders();
@@ -2226,15 +2237,22 @@ marketingConsentBanner.addEventListener("keydown", event => {
           item => String(item?.service || "").trim().toLowerCase() === "netflix",
         );
         document.getElementById("admin-stock-count").textContent = `${adminInventory.filter(item => !item.is_used).length} disponible(s)`;
-        list.innerHTML = groupInventoryByAccount(adminInventory).map((group, groupIndex) => {
+        const cleanupProfiles = adminInventory.filter(item => item.awaiting_cleanup);
+        document.getElementById("admin-stock-cleanup-count").textContent = formatLocalizedNumber(cleanupProfiles.length);
+        const showCleanupOnly = adminStockFilter === "cleanup";
+        document.querySelectorAll(".admin-stock-filter").forEach(button => {
+          button.setAttribute("aria-pressed", String(button.dataset.stockFilter === adminStockFilter));
+        });
+        // The cleanup view keeps the grouping by account and opens each group.
+        list.innerHTML = groupInventoryByAccount(showCleanupOnly ? cleanupProfiles : adminInventory).map((group, groupIndex) => {
           const accountKey = group.email || String(group.profiles[0].id);
-          const isExpanded = expandedStockAccounts.has(accountKey);
+          const isExpanded = showCleanupOnly || expandedStockAccounts.has(accountKey);
           const profilesId = `admin-stock-account-profiles-${groupIndex}`;
           const available = group.profiles.filter(item => !item.is_used).length;
           const header = `<article class="overflow-hidden rounded-2xl border border-black/10 bg-white"><header class="flex flex-col gap-3 bg-ivory p-4 sm:p-5"><div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">Netflix Premium</strong><span class="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700">${t("Connexion OTP")}</span><span class="rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-bold text-green-700">${formatLocalizedNumber(available)} / ${formatLocalizedNumber(group.profiles.length)} ${t("Profils disponibles")}</span></div><p class="break-all text-sm font-semibold text-black/70" dir="ltr">${escapeHTML(group.email)}</p><div class="flex flex-wrap gap-2"><button class="admin-test-stock-mailbox min-h-11 rounded-xl border border-sand/70 bg-[#FFF8EE] px-4 text-xs font-bold text-[#7A4B20] transition hover:bg-sand/25" type="button" data-stock-id="${escapeHTML(group.profiles[0].id)}"><i class="fa-regular fa-envelope mr-2" aria-hidden="true"></i>${t("Tester la boîte")}</button><button class="admin-add-profiles-to-account min-h-11 rounded-xl border border-black/15 px-4 text-xs font-bold" type="button" data-account-email="${escapeHTML(group.email)}">${t("Ajouter des profils")}</button><button class="admin-toggle-stock-profiles min-h-11 rounded-xl border border-black/15 bg-white px-4 text-xs font-bold" type="button" aria-expanded="${isExpanded}" aria-controls="${profilesId}" data-account-key="${escapeHTML(accountKey)}"><span>${t(isExpanded ? "Masquer les profils" : "Afficher les profils")}</span><i class="fa-solid fa-chevron-down ml-2 ${isExpanded ? "rotate-180" : ""}" aria-hidden="true"></i></button></div></header><div id="${profilesId}" class="divide-y divide-black/10 ${isExpanded ? "" : "hidden"}">`;
           const profiles = group.profiles.map(item => {
-          const deletionRequiresDisconnect = Boolean(item.is_used && item.releasable);
-          const deleteButton = item.is_used && !item.releasable
+          const deletionRequiresDisconnect = Boolean(item.is_used && (item.releasable || item.awaiting_cleanup));
+          const deleteButton = item.is_used && !item.releasable && !item.awaiting_cleanup
             ? `<button class="min-h-11 cursor-not-allowed rounded-xl border border-black/10 px-4 text-xs font-bold text-black/30" type="button" disabled title="${escapeHTML(t("L'abonnement est encore actif. La suppression sera disponible après son expiration."))}"><i class="fa-regular fa-trash-can mr-2" aria-hidden="true"></i>Supprimer</button>`
             : `<button class="admin-delete-stock min-h-11 rounded-xl border border-red-200 px-4 text-xs font-bold text-red-700 transition hover:bg-red-50" type="button" data-stock-id="${escapeHTML(item.id)}" data-confirm-disconnected="${deletionRequiresDisconnect}"><i class="fa-regular fa-trash-can mr-2" aria-hidden="true"></i>Supprimer</button>`;
           const manualAssignButton = !item.is_used
@@ -2242,13 +2260,35 @@ marketingConsentBanner.addEventListener("keydown", event => {
             : "";
           return `<div class="p-4 sm:p-5" data-profile-id="${escapeHTML(item.id)}">
           <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(item.profile_name || t("Profil non renseigné"))}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${item.is_used ? "bg-sand/20 text-[#7A4B20]" : "bg-green-50 text-green-700"}">${item.is_used ? "Attribué" : "Disponible"}</span>${item.releasable ? '<span class="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">À libérer</span>' : ""}</div><p class="mt-1 text-xs leading-5 text-black/60">${item.profile_pin ? `PIN <bdi>${escapeHTML(item.profile_pin)}</bdi> · ` : ""}${t("Ajouté")} ${formatDateTime(item.created_at)}</p>${item.assigned_order_id ? `<p class="mt-1 break-all text-[11px] text-black/60">Commande : ${escapeHTML(item.assigned_order_id)}${item.order_status ? ` · ${escapeHTML(item.order_status)}` : ""}${item.order_expires_at ? ` · expiration ${formatDateTime(item.order_expires_at)}` : ""}</p>` : ""}</div>
-            <div class="flex flex-wrap gap-2"><button class="admin-edit-stock min-h-11 rounded-xl border border-black/15 px-4 text-xs font-bold transition hover:border-graphite hover:bg-graphite hover:text-white" type="button" data-stock-id="${escapeHTML(item.id)}"><i class="fa-solid fa-pen mr-2" aria-hidden="true"></i>Modifier</button>${manualAssignButton}${item.releasable ? `<button class="admin-release-stock min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 transition hover:bg-amber-100" type="button" data-stock-id="${escapeHTML(item.id)}"><i class="fa-solid fa-rotate mr-2" aria-hidden="true"></i>Libérer</button>` : ""}${deleteButton}</div>
+            <div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(item.profile_name || t("Profil non renseigné"))}</strong>${item.awaiting_cleanup ? `<span class="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold text-red-700">${t("À nettoyer")}</span>` : `<span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${item.is_used ? "bg-sand/20 text-[#7A4B20]" : "bg-green-50 text-green-700"}">${item.is_used ? "Attribué" : "Disponible"}</span>`}${item.releasable ? '<span class="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">À libérer</span>' : ""}</div><p class="mt-1 text-xs leading-5 text-black/60">${item.profile_pin ? `PIN <bdi>${escapeHTML(item.profile_pin)}</bdi> · ` : ""}${t("Ajouté")} ${formatDateTime(item.created_at)}</p>${item.awaiting_cleanup ? `<p class="mt-1 break-all text-[11px] text-red-800">${t("Commande annulée")} : <bdi dir="ltr">${escapeHTML(item.cleanup_order_id || "—")}</bdi> · ${t("Annulée le")} ${formatDateTime(item.cleanup_requested_at)}</p>` : ""}${item.assigned_order_id ? `<p class="mt-1 break-all text-[11px] text-black/60">Commande : ${escapeHTML(item.assigned_order_id)}${item.order_status ? ` · ${escapeHTML(item.order_status)}` : ""}${item.order_expires_at ? ` · expiration ${formatDateTime(item.order_expires_at)}` : ""}</p>` : ""}</div>
+            <div class="flex flex-wrap gap-2"><button class="admin-edit-stock min-h-11 rounded-xl border border-black/15 px-4 text-xs font-bold transition hover:border-graphite hover:bg-graphite hover:text-white" type="button" data-stock-id="${escapeHTML(item.id)}"><i class="fa-solid fa-pen mr-2" aria-hidden="true"></i>Modifier</button>${manualAssignButton}${item.awaiting_cleanup ? `<button class="admin-restock-stock min-h-11 rounded-xl border border-green-300 bg-green-50 px-4 text-xs font-bold text-green-800 transition hover:bg-green-100" type="button" data-stock-id="${escapeHTML(item.id)}" data-account-email="${escapeHTML(group.email || item.account_email || "")}" data-profile-name="${escapeHTML(item.profile_name || "")}"><i class="fa-solid fa-broom mr-2" aria-hidden="true"></i>${t("Nettoyage terminé — remettre en stock")}</button>` : ""}${item.releasable ? `<button class="admin-release-stock min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 transition hover:bg-amber-100" type="button" data-stock-id="${escapeHTML(item.id)}"><i class="fa-solid fa-rotate mr-2" aria-hidden="true"></i>Libérer</button>` : ""}${deleteButton}</div>
           </div>
         </div>`;
           }).join("");
           return `${header}${profiles}</div></article>`;
-        }).join("") || '<p class="py-10 text-center text-sm text-black/60">Aucun compte en stock.</p>';
+        }).join("") || `<p class="py-10 text-center text-sm text-black/60">${t(showCleanupOnly ? "Aucun profil à nettoyer." : "Aucun compte en stock.")}</p>`;
+        list.querySelectorAll(".admin-restock-stock").forEach(button => {
+          button.addEventListener("click", async () => {
+            const confirmation = t("Confirme que le profil {profile} du compte {account} a été nettoyé : sessions fermées et profil réinitialisé. Il redeviendra disponible et pourra être attribué immédiatement.", {
+              profile: button.dataset.profileName || t("Profil non renseigné"),
+              account: button.dataset.accountEmail || "—",
+            });
+            if (!window.confirm(confirmation)) return;
+            // Disabled at once so a double click sends a single confirmation.
+            button.disabled = true;
+            try {
+              const result = await apiRequest(`/admin/inventory/${encodeURIComponent(button.dataset.stockId)}/restock`, {
+                method: "POST",
+                body: JSON.stringify({ confirm_cleaned: true })
+              });
+              const fulfilled = Number(result.stock_reconciliation?.fulfilled || 0);
+              showToast(fulfilled > 0 ? "Profil remis en stock et attribué à une commande payée" : "Profil remis en stock");
+            } catch (error) {
+              showToast(error.message || "Remise en stock impossible");
+            }
+            await Promise.all([loadAdminInventory(), loadAdminOverview(), loadAdminAudit(), loadAdminOrders()]);
+          });
+        });
         list.querySelectorAll(".admin-toggle-stock-profiles").forEach(button => {
           button.addEventListener("click", () => {
             const expanded = button.getAttribute("aria-expanded") !== "true";
@@ -2476,6 +2516,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         admin_inventory_delete: "Suppression d’un compte du stock",
         admin_inventory_update: "Modification d’un compte en stock",
         admin_inventory_release: "Libération et réattribution d’un profil Netflix",
+        admin_inventory_cleanup_restock: "Remise en stock d’un profil Netflix nettoyé",
         admin_inventory_mailbox_test: "Test de connexion de la boîte Netflix",
         admin_promo_create: "Création d’un code promo",
         admin_promo_update: "Modification d’un code promo",
@@ -2676,6 +2717,15 @@ marketingConsentBanner.addEventListener("keydown", event => {
       } finally {
         button.disabled = false;
       }
+    });
+    document.querySelectorAll(".admin-stock-filter").forEach(button => {
+      button.addEventListener("click", () => {
+        adminStockFilter = button.dataset.stockFilter === "cleanup" ? "cleanup" : "all";
+        document.querySelectorAll(".admin-stock-filter").forEach(other => {
+          other.setAttribute("aria-pressed", String(other === button));
+        });
+        void loadAdminInventory();
+      });
     });
     const adminStockDialog = document.getElementById("admin-stock-dialog");
     const closeAdminStockDialog = () => adminStockDialog?.open && adminStockDialog.close();

@@ -19,7 +19,7 @@ const textFields = {
 };
 export const tierNames = { LOCKED:"Verrouillé", STARTER:"Débloqué", BRONZE:"Bronze", SILVER:"Argent", GOLD:"Or" };
 const statuses = { NONE:"Aucune candidature", PENDING:"En attente", APPROVED:"Approuvée", REJECTED:"Refusée",
-  CONFIRMED:"Confirmé", FAILED:"Échoué" };
+  CONFIRMED:"Confirmé", FAILED:"Échoué", BLOCKED:"Bloqué, vérification en cours" };
 const types = { DEPOSIT:"Recharge", PURCHASE:"Achat", REFUND:"Remboursement" };
 const field = "min-h-11 w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-aura";
 const button = "min-h-11 rounded-xl bg-aura px-4 py-2 text-sm font-bold text-white hover:bg-[#BE2E3D] disabled:opacity-50";
@@ -174,7 +174,9 @@ export function createPartnerUI({api, t, escape, price, date, getUser, onChange,
   }
   async function verify(id) {
     const result=await post(`/partner/wallet/deposits/${encodeURIComponent(id)}/verify`);
-    toast(result.status==="CONFIRMED" ? "Recharge confirmée." : result.status==="FAILED" ? "Le paiement de la recharge a échoué." : "Recharge en attente de confirmation.");
+    toast(result.status==="CONFIRMED" ? "Recharge confirmée." : result.status==="FAILED" ? "Le paiement de la recharge a échoué."
+      : result.status==="BLOCKED" ? "Le montant payé ne correspond pas à la recharge. Notre équipe la vérifie avant tout crédit."
+      : "Recharge en attente de confirmation.");
     await refresh({force:true});
     draw();
   }

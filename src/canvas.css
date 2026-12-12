@@ -567,7 +567,7 @@ details[open] > summary::after { transform: rotate(225deg); }
   }
   details > summary::after { border-color: ButtonText; }
 }
-.filter-btn, .admin-tab, .admin-open-tab, .admin-toggle-promo, .admin-delete-stock { transition: color .2s, background-color .2s, border-color .2s, box-shadow .2s, transform .2s; }
+.filter-btn, .admin-stock-filter, .admin-tab, .admin-open-tab, .admin-toggle-promo, .admin-delete-stock { transition: color .2s, background-color .2s, border-color .2s, box-shadow .2s, transform .2s; }
 .filter-btn:hover { border-color: theme('colors.aura'); color: theme('colors.aura'); transform: translateY(-1px); }
 .filter-btn[aria-pressed="true"]:hover { color: #F6F2EC; background: #23242A; }
 .admin-tab[aria-selected="true"],
@@ -575,7 +575,8 @@ details[open] > summary::after { transform: rotate(225deg); }
 .faq-category[aria-pressed="true"],
 .faq-category[aria-pressed="true"]:hover { border-color: theme('colors.aura'); background: theme('colors.aura'); color: #fff; }
 .duration-btn[aria-pressed="true"],
-.filter-btn[aria-pressed="true"] {
+.filter-btn[aria-pressed="true"],
+.admin-stock-filter[aria-pressed="true"] {
   background: #191A1F;
   border-color: #191A1F;
   color: #F6F2EC;
