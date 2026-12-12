@@ -988,6 +988,7 @@
             </form>
             <section class="rounded-2xl border border-black/10 bg-white p-5 shadow-soft sm:p-7">
               <div class="flex items-center justify-between gap-3"><div><h2 class="font-title text-2xl font-extrabold">Profils Netflix en stock</h2><p class="mt-1 text-sm text-black/60">Aucun mot de passe n’est affiché.</p><p class="mt-1 text-xs leading-5 text-amber-800">Déconnecte d’abord l’ancien client avant de libérer un profil expiré ou annulé.</p></div><span id="admin-stock-count" class="rounded-full bg-black/5 px-3 py-1.5 text-xs font-bold">—</span></div>
+              <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrer le stock"><button class="admin-stock-filter min-h-11 rounded-xl border border-black/15 px-4 text-xs font-bold" type="button" aria-pressed="true" data-stock-filter="all">Tous les profils</button><button class="admin-stock-filter min-h-11 rounded-xl border border-black/15 px-4 text-xs font-bold" type="button" aria-pressed="false" data-stock-filter="cleanup"><span>À nettoyer</span> <span id="admin-stock-cleanup-count" class="ml-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] text-red-700">0</span></button></div>
               <div id="admin-inventory-list" class="mt-6 grid gap-3"></div>
             </section>
           </div>

@@ -70,6 +70,28 @@ const requiredDynamicMessages = [
   "Statut de paiement inconnu",
   // API PROMO_COVERS_TOTAL error, shown by /validate-promo and /create-order.
   "Ce code couvre la totalité de la commande et ne peut pas être utilisé pour un paiement en ligne.",
+  // Netflix cleanup queue: labels, confirmations and API refusals.
+  "À nettoyer",
+  "Commande annulée",
+  "Annulée le",
+  "Nettoyage terminé — remettre en stock",
+  "Aucun profil à nettoyer.",
+  "Confirme que le profil {profile} du compte {account} a été nettoyé : sessions fermées et profil réinitialisé. Il redeviendra disponible et pourra être attribué immédiatement.",
+  "Profil remis en stock et attribué à une commande payée",
+  "Profil remis en stock",
+  "Remise en stock impossible",
+  "Annuler cette commande ? Le paiement reste enregistré et aucun remboursement SlickPay n’est lancé. Les profils Netflix attribués passeront « À nettoyer » dans le stock.",
+  "Commande annulée. Profils Netflix à nettoyer : {count}.",
+  "Remise en stock d’un profil Netflix nettoyé",
+  "Ce profil a déjà été remis en stock.",
+  "Ce profil n'attend pas de nettoyage.",
+  "Un renouvellement payé utilise encore ce profil. Remise en stock impossible tant qu'il est actif.",
+  "Confirme d'abord que le profil a été nettoyé.",
+  "Impossible de remettre ce profil en stock pour le moment.",
+  "Ce profil attend son nettoyage. Confirme le nettoyage pour le remettre en stock.",
+  // Partner top-up blocked for an amount mismatch.
+  "Bloqué, vérification en cours",
+  "Le montant payé ne correspond pas à la recharge. Notre équipe la vérifie avant tout crédit.",
 ];
 
 for (const message of requiredDynamicMessages) {
