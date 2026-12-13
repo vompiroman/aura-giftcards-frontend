@@ -790,52 +790,78 @@ marketingConsentBanner.addEventListener("keydown", event => {
     }
 
     async function requestNetflixCode(button) {
+      if (button.disabled) return;
       const orderId = button.dataset.orderId;
       const inventoryId = button.dataset.inventoryId;
       const key = JSON.stringify([orderId, inventoryId]);
-      const actorId = currentUser?.id;
-      const active = activeNetflixLogin(orderId, inventoryId);
-      const resultContainer = button.closest("article").querySelector(".netflix-code-result");
-      const label = button.querySelector("[data-netflix-code-label]");
+      const revision = authRevision;
+      const stillViewingOrder = () => revision === authRevision && activeRoute === "order" && button.isConnected;
+      const resultContainer = button.closest("[data-netflix-code-control]").querySelector(".netflix-code-result");
+      const requestCode = loginRequestId => apiRequest("/get-netflix-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          order_id: orderId, inventory_id: inventoryId || undefined, login_request_id: loginRequestId,
+        }),
+      });
       button.disabled = true;
-      label.textContent = t(active ? "Recherche du code…" : "Préparation…");
-      resultContainer.classList.add("hidden");
+      resultContainer.textContent = t("Recherche du code…");
+      resultContainer.classList.remove("hidden");
       try {
-        const result = await apiRequest("/get-netflix-otp", {
-          method: "POST",
-          body: JSON.stringify({
-            order_id: orderId, inventory_id: inventoryId || undefined, login_request_id: active?.request_id,
-          }),
-        });
-        if (actorId !== currentUser?.id) return;
-        if (result.request_id && Date.parse(result.expires_at) > Date.now()) {
-          netflixLoginRequests.set(key, result);
-          resultContainer.textContent = t("Demande un nouveau code sur Netflix, puis reviens ici et clique sur « Obtenir le code ».");
-          resultContainer.classList.remove("hidden");
-          return;
+        let login = activeNetflixLogin(orderId, inventoryId);
+        if (!login) {
+          login = await requestCode();
+          if (!stillViewingOrder()) return;
+          if (!login?.request_id || !Number.isFinite(Date.parse(login.expires_at))) {
+            throw new Error("Impossible de récupérer le code Netflix.");
+          }
+          netflixLoginRequests.set(key, login);
         }
+        const expiresAt = Date.parse(login.expires_at);
+        resultContainer.innerHTML = `
+          <p>${escapeHTML(t("Demande maintenant un nouveau code sur Netflix. Il s’affichera ici automatiquement."))}</p>
+          <a class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[#E50914] px-4 font-bold text-white" href="https://www.netflix.com/login" target="_blank" rel="noopener noreferrer">${escapeHTML(t("Ouvrir Netflix"))}</a>`;
+
+        let result;
+        while (stillViewingOrder()) {
+          if (Date.now() >= expiresAt) {
+            throw Object.assign(new Error(), { code: "NETFLIX_LOGIN_EXPIRED" });
+          }
+          try {
+            result = await requestCode(login.request_id);
+            break;
+          } catch (error) {
+            if (error.code !== "NETFLIX_CODE_PENDING") throw error;
+            if (!stillViewingOrder()) return;
+            const timeRemaining = expiresAt - Date.now();
+            // Leave room for the five-requests-per-minute server limit, including preparation.
+            if (timeRemaining > 0) await new Promise(resolve => window.setTimeout(resolve, Math.min(16_000, timeRemaining)));
+          }
+        }
+        if (!stillViewingOrder()) return;
         netflixLoginRequests.delete(key);
         let safeLink = "";
-        if (result.link) {
+        if (result?.link) {
           try {
             const parsedLink = new URL(result.link);
             if (parsedLink.protocol === "https:" && /(^|\.)netflix\.com$/i.test(parsedLink.hostname)) safeLink = parsedLink.href;
           } catch {}
         }
-        if (!result.code && !safeLink) throw new Error("Aucun code Netflix récent n’a été trouvé.");
+        if (!result?.code && !safeLink) throw new Error("Aucun code Netflix récent n’a été trouvé.");
         resultContainer.innerHTML = `
           ${result.code ? `<p>Code Netflix : <strong class="ml-2 font-title text-xl tracking-[0.2em]">${escapeHTML(result.code)}</strong></p>` : ""}
           ${safeLink ? `<a class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[#E50914] px-4 font-bold text-white" href="${escapeHTML(safeLink)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien Netflix</a>` : ""}`;
         resultContainer.classList.remove("hidden");
       } catch (error) {
-        if (actorId !== currentUser?.id) return;
-        if (error.code === "NETFLIX_LOGIN_EXPIRED") netflixLoginRequests.delete(key);
-        resultContainer.textContent = error.message || "Impossible de récupérer le code Netflix.";
+        if (!stillViewingOrder()) return;
+        if (error.code === "NETFLIX_LOGIN_EXPIRED") {
+          netflixLoginRequests.delete(key);
+          resultContainer.textContent = t("La demande Netflix a expiré. Clique à nouveau sur « Obtenir le code ».");
+        } else {
+          resultContainer.textContent = t(error.message || "Impossible de récupérer le code Netflix.");
+        }
         resultContainer.classList.remove("hidden");
       } finally {
-        button.disabled = false;
-        const action = activeNetflixLogin(orderId, inventoryId) ? "Obtenir le code" : "Préparer la connexion";
-        label.textContent = t(action) + (button.dataset.profileLabel || "");
+        if (stillViewingOrder()) button.disabled = false;
       }
     }
 
@@ -950,9 +976,11 @@ marketingConsentBanner.addEventListener("keydown", event => {
           const netflixCodeButtons = canGetNetflixCode
             ? assignedAccounts.map((assignedAccount, accountIndex) => {
               const inventoryId = assignedAccount.id || "";
-              const action = activeNetflixLogin(orderId, inventoryId) ? "Obtenir le code" : "Préparer la connexion";
               const profileLabel = assignedAccounts.length > 1 ? ` · ${t("Profil")} ${formatLocalizedNumber(accountIndex + 1)}` : "";
-              return `<button type="button" class="get-netflix-code min-h-11 rounded-xl bg-[#E50914] px-5 font-title text-sm font-bold text-white transition hover:bg-[#B8070F]" data-order-id="${orderId}" data-inventory-id="${escapeHTML(inventoryId)}" data-profile-label="${escapeHTML(profileLabel)}"><i class="fa-solid fa-key mr-2" aria-hidden="true"></i><span data-netflix-code-label>${escapeHTML(t(action) + profileLabel)}</span></button>`;
+              return `<div data-netflix-code-control class="min-w-0 max-w-full">
+                <button type="button" class="get-netflix-code min-h-11 rounded-xl bg-[#E50914] px-5 font-title text-sm font-bold text-white transition hover:bg-[#B8070F] disabled:cursor-wait disabled:opacity-70" data-order-id="${orderId}" data-inventory-id="${escapeHTML(inventoryId)}"><i class="fa-solid fa-key mr-2" aria-hidden="true"></i>${escapeHTML(t("Obtenir le code") + profileLabel)}</button>
+                <div class="netflix-code-result mt-2 hidden rounded-xl bg-[#FFF1F2] p-4 text-sm text-[#8F0A16]" role="status" aria-live="polite"></div>
+              </div>`;
             }).join("")
             : "";
           const netflixGuideButton = hasNetflix
@@ -1011,7 +1039,6 @@ marketingConsentBanner.addEventListener("keydown", event => {
                 ${netflixCodeButtons}
                 ${canRenew ? `<button type="button" class="renew-order min-h-11 rounded-xl border border-aura px-5 font-title text-sm font-bold text-aura transition hover:bg-aura hover:text-white" data-order-index="${orderIndex}"><i class="fa-solid fa-rotate mr-2" aria-hidden="true"></i>${t("Renouveler avec la remise fidélité")} −${formatLocalizedNumber(renewalOffer.discount_percent)} %</button>` : ""}
               </div>
-              <div class="netflix-code-result mt-4 hidden rounded-xl bg-[#FFF1F2] p-4 text-sm text-[#8F0A16]" role="status" aria-live="polite"></div>
             </article>`;
         }).join("")}</div>`;
         container.querySelectorAll(".renew-order").forEach(button => {
