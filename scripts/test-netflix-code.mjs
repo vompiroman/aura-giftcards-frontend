@@ -23,7 +23,7 @@ const order = {
   accounts: [account],
 };
 
-async function openOrders(language, pendingCount, { lifetimeMs = 180_000, stopWith } = {}) {
+async function openOrders(language, pendingCount, { lifetimeMs = 180_000, stopWith, accounts = order.accounts } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const requests = [];
@@ -33,7 +33,7 @@ async function openOrders(language, pendingCount, { lifetimeMs = 180_000, stopWi
     await context.route("**/*", route => {
       const { origin, pathname } = new URL(route.request().url());
       if (origin !== server.origin) return route.abort();
-      if (pathname === "/api/my-orders") return route.fulfill({ json: { orders: [order] } });
+      if (pathname === "/api/my-orders") return route.fulfill({ json: { orders: [{ ...order, accounts }] } });
       if (pathname !== "/api/get-netflix-otp") return route.continue();
       const request = route.request().postDataJSON();
       requests.push(request);
@@ -49,10 +49,9 @@ async function openOrders(language, pendingCount, { lifetimeMs = 180_000, stopWi
     await page.goto(server.origin + "/#order");
     const decline = page.locator("#decline-marketing");
     if (await decline.isVisible()) await decline.click();
-    const button = page.locator(".get-netflix-code");
-    const message = page.locator(".netflix-code-result");
-    await button.click();
-    await message.waitFor({ state: "visible" });
+    const button = page.locator(".get-netflix-code").first();
+    const message = page.locator(".netflix-code-result").first();
+    await button.waitFor({ state: "visible" });
     return { context, page, button, message, requests };
   } catch (error) {
     await context.close();
@@ -60,17 +59,26 @@ async function openOrders(language, pendingCount, { lifetimeMs = 180_000, stopWi
   }
 }
 
-const waiting = {
-  fr: "On attend le mail de Netflix. La recherche continue automatiquement.",
-  en: "Waiting for the Netflix email. We’ll keep checking automatically.",
-  ar: "بانتظار رسالة Netflix. سنواصل البحث تلقائيًا.",
+const copy = {
+  fr: { button: "Obtenir le code", waiting: "Demande maintenant un nouveau code sur Netflix. Il s’affichera ici automatiquement." },
+  en: { button: "Get the code", waiting: "Request a new code on Netflix now. It will appear here automatically." },
+  ar: { button: "الحصول على الرمز", waiting: "اطلب الآن رمزًا جديدًا على Netflix. سيظهر هنا تلقائيًا." },
 };
-for (const [language, text] of Object.entries(waiting)) {
+for (const [language, { button: buttonText, waiting }] of Object.entries(copy)) {
   test(`affiche un code retardé sans nouveau clic en ${language}`, async () => {
     const { context, page, button, message, requests } = await openOrders(language, 1);
     try {
+      assert.equal(await button.innerText(), buttonText);
+      const guide = page.locator("#netflix-connection-guide");
+      await page.locator(".open-netflix-guide").click();
+      assert.ok((await guide.locator("li").first().innerText()).includes(buttonText));
+      await page.locator("#netflix-guide-close").click();
+      const pending = page.waitForResponse(reply => new URL(reply.url()).pathname === "/api/get-netflix-otp" && reply.status() === 404);
       await button.click();
-      await message.getByText(text, { exact: true }).waitFor({ timeout: 4000 });
+      await pending;
+      await message.getByText(waiting, { exact: true }).waitFor({ timeout: 4000 });
+      assert.equal(await message.getByRole("link").getAttribute("href"), "https://www.netflix.com/login");
+      await page.clock.runFor(50);
       assert.equal(requests.length, 2);
       assert.equal(await button.isDisabled(), true);
       await page.clock.fastForward(17_000);
@@ -86,12 +94,12 @@ test("arrête la recherche et propose une nouvelle demande à l’expiration", a
   const { context, page, button, message, requests } = await openOrders("fr", 8, { lifetimeMs: 12_000 });
   try {
     await button.click();
-    await message.getByText(waiting.fr, { exact: true }).waitFor({ timeout: 4000 });
+    await message.getByText(copy.fr.waiting, { exact: true }).waitFor({ timeout: 4000 });
     await page.clock.fastForward(13_000);
-    await message.getByText("La demande Netflix a expiré. Prépare une nouvelle connexion.", { exact: true }).waitFor({ timeout: 4000 });
+    await message.getByText("La demande Netflix a expiré. Clique à nouveau sur « Obtenir le code ».", { exact: true }).waitFor({ timeout: 4000 });
     await page.clock.fastForward(60_000);
     assert.equal(requests.length, 2);
-    assert.equal(await button.innerText(), "Préparer la connexion");
+    assert.equal(await button.innerText(), copy.fr.button);
   } finally { await context.close(); }
 });
 
@@ -109,23 +117,36 @@ test("ne relance pas une recherche limitée par l’API", async () => {
   } finally { await context.close(); }
 });
 
-test("arrête les tentatives automatiques et garde la demande disponible pour réessayer", async () => {
-  const { context, page, button, message, requests } = await openOrders("fr", 8);
+test("continue à chercher pendant la demande sans exposer une deuxième étape", async () => {
+  const { context, page, button, message, requests } = await openOrders("fr", 4);
   try {
+    const pending = page.waitForResponse(reply => new URL(reply.url()).pathname === "/api/get-netflix-otp" && reply.status() === 404);
     await button.click();
-    await message.getByText(waiting.fr, { exact: true }).waitFor();
-    for (let index = 0; index < 3; index++) {
+    await pending;
+    await message.getByText(copy.fr.waiting, { exact: true }).waitFor();
+    await page.clock.runFor(50);
+    for (let index = 0; index < 4; index++) {
       const response = page.waitForResponse(reply => new URL(reply.url()).pathname === "/api/get-netflix-otp");
       await page.clock.fastForward(17_000);
       await response;
       await page.clock.runFor(50);
     }
-    await message.getByText("Le mail Netflix n’est pas encore arrivé.", { exact: false }).waitFor();
-    await page.clock.fastForward(65_000);
-    assert.equal(requests.length, 5);
+    await message.locator("strong").waitFor();
+    assert.equal(requests.length, 6);
     assert.ok(requests.slice(1).every(value => value.login_request_id === requestId));
-    assert.equal(await button.innerText(), "Obtenir le code");
+    assert.equal(await button.innerText(), copy.fr.button);
     assert.equal(await button.isEnabled(), true);
   } finally { await context.close(); }
 });
 
+test("affiche le code sous le profil demandé quand la commande contient plusieurs profils", async () => {
+  const secondAccount = { ...account, id: "other-fixture-inventory", profile_name: "Second profil" };
+  const { context, page, requests } = await openOrders("fr", 0, { accounts: [account, secondAccount] });
+  try {
+    const controls = page.locator("[data-netflix-code-control]");
+    await controls.nth(1).locator("button").click();
+    await controls.nth(1).locator(".netflix-code-result strong").waitFor();
+    assert.equal(await controls.nth(0).locator(".netflix-code-result").isVisible(), false);
+    assert.deepEqual(requests.map(value => value.inventory_id), [secondAccount.id, secondAccount.id]);
+  } finally { await context.close(); }
+});
