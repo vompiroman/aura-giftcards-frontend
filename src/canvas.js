@@ -790,10 +790,12 @@ marketingConsentBanner.addEventListener("keydown", event => {
     }
 
     async function requestNetflixCode(button) {
+      if (button.disabled) return;
       const orderId = button.dataset.orderId;
       const inventoryId = button.dataset.inventoryId;
       const key = JSON.stringify([orderId, inventoryId]);
-      const actorId = currentUser?.id;
+      const revision = authRevision;
+      const stillViewingOrder = () => revision === authRevision && activeRoute === "order" && button.isConnected;
       const active = activeNetflixLogin(orderId, inventoryId);
       const resultContainer = button.closest("article").querySelector(".netflix-code-result");
       const label = button.querySelector("[data-netflix-code-label]");
@@ -801,16 +803,38 @@ marketingConsentBanner.addEventListener("keydown", event => {
       label.textContent = t(active ? "Recherche du code…" : "Préparation…");
       resultContainer.classList.add("hidden");
       try {
-        const result = await apiRequest("/get-netflix-otp", {
+        const options = {
           method: "POST",
           body: JSON.stringify({
             order_id: orderId, inventory_id: inventoryId || undefined, login_request_id: active?.request_id,
           }),
-        });
-        if (actorId !== currentUser?.id) return;
+        };
+        let result;
+        for (let attempt = 1; ; attempt++) {
+          try {
+            result = await apiRequest("/get-netflix-otp", options);
+            break;
+          } catch (error) {
+            if (!active || error.code !== "NETFLIX_CODE_PENDING") throw error;
+            if (!stillViewingOrder()) return;
+            const timeRemaining = Date.parse(active.expires_at) - Date.now();
+            if (timeRemaining > 0 && attempt >= 4) {
+              throw new Error("Le mail Netflix n’est pas encore arrivé. Vérifie que tu as demandé un nouveau code sur Netflix après avoir préparé la connexion, puis réessaie ici.");
+            }
+            resultContainer.textContent = t("On attend le mail de Netflix. La recherche continue automatiquement.");
+            resultContainer.classList.remove("hidden");
+            // Leave room for the five-requests-per-minute server limit, including preparation.
+            if (timeRemaining > 0) await new Promise(resolve => window.setTimeout(resolve, Math.min(16_000, timeRemaining)));
+            if (!stillViewingOrder()) return;
+            if (!activeNetflixLogin(orderId, inventoryId)) {
+              throw Object.assign(new Error("La demande Netflix a expiré. Prépare une nouvelle connexion."), { code: "NETFLIX_LOGIN_EXPIRED" });
+            }
+          }
+        }
+        if (!stillViewingOrder()) return;
         if (result.request_id && Date.parse(result.expires_at) > Date.now()) {
           netflixLoginRequests.set(key, result);
-          resultContainer.textContent = t("Demande un nouveau code sur Netflix, puis reviens ici et clique sur « Obtenir le code ».");
+          resultContainer.textContent = t("Demande maintenant un nouveau code sur Netflix, même si tu en avais déjà demandé un. Reviens ensuite ici et clique sur « Obtenir le code ».");
           resultContainer.classList.remove("hidden");
           return;
         }
@@ -828,14 +852,16 @@ marketingConsentBanner.addEventListener("keydown", event => {
           ${safeLink ? `<a class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[#E50914] px-4 font-bold text-white" href="${escapeHTML(safeLink)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien Netflix</a>` : ""}`;
         resultContainer.classList.remove("hidden");
       } catch (error) {
-        if (actorId !== currentUser?.id) return;
+        if (!stillViewingOrder()) return;
         if (error.code === "NETFLIX_LOGIN_EXPIRED") netflixLoginRequests.delete(key);
-        resultContainer.textContent = error.message || "Impossible de récupérer le code Netflix.";
+        resultContainer.textContent = t(error.message || "Impossible de récupérer le code Netflix.");
         resultContainer.classList.remove("hidden");
       } finally {
-        button.disabled = false;
-        const action = activeNetflixLogin(orderId, inventoryId) ? "Obtenir le code" : "Préparer la connexion";
-        label.textContent = t(action) + (button.dataset.profileLabel || "");
+        if (stillViewingOrder()) {
+          button.disabled = false;
+          const action = activeNetflixLogin(orderId, inventoryId) ? "Obtenir le code" : "Préparer la connexion";
+          label.textContent = t(action) + (button.dataset.profileLabel || "");
+        }
       }
     }
 
