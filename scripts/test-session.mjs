@@ -51,7 +51,8 @@ for (const key of LEGACY_AUTH_STORAGE_KEYS) {
 }
 assert.equal(sessionStore.getItem("aura_checkout_cart"), "[]");
 
-const app = await readFile(new URL("../src/canvas.js", import.meta.url), "utf8");
+// The application source: the main module and the admin chunk it loads on demand.
+const app = (await Promise.all(["../src/canvas.js", "../src/admin.js"].map(path => readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
 for (const forbidden of [
   "authToken",
   "loadAuthSession",

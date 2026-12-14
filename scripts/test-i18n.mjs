@@ -106,7 +106,8 @@ assert.match(html, /data-filter="sécurité données"/, "FAQ filters must use la
 const frenchDateTime = formatLocalizedDate("2026-07-29T13:46:00Z", { dateStyle: "medium", timeStyle: "short" });
 assert.doesNotMatch(frenchDateTime, /\b(?:AM|PM)\b/, "French dates must use a 24-hour time format");
 
-const canvasSource = fs.readFileSync(new URL("../src/canvas.js", import.meta.url), "utf8");
+// The main module and the admin chunk it loads on demand.
+const canvasSource = ["../src/canvas.js", "../src/admin.js"].map(path => fs.readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 assert.match(html, /<label[^>]+for="admin-order-service">Filtrer par service<\/label>/, "Service filter must keep a translated label");
 assert.match(html, /<label[^>]+for="admin-order-status">Filtrer par statut<\/label>/, "Status filter must keep a translated label");
 assert.match(canvasSource, /adminPaymentStatusLabel\(order\.payment_status/, "Payment statuses must use localized labels");
