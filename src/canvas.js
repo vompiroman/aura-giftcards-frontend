@@ -1188,8 +1188,24 @@ marketingConsentBanner.addEventListener("keydown", event => {
       }
     }
 
-    function showRoute(route, scrollTarget, { replace = false } = {}) {
+    // Where keyboard and screen reader users land after a view change: the
+    // section asked for (its heading if it has one), else the visible <h1> of
+    // the view. Only headings and sections get tabindex="-1", so they take
+    // focus without joining the Tab order.
+    function routeFocusTarget(view, scrollTarget) {
+      const section = scrollTarget ? document.getElementById(scrollTarget) : null;
+      const candidates = section
+        ? [section.querySelector("h1, h2, h3"), section]
+        : [...view.querySelectorAll("h1")];
+      const target = candidates.find(element => element?.getClientRects().length);
+      if (!target) return null;
+      if (!target.matches("a[href], button, input, select, textarea, [tabindex]")) target.setAttribute("tabindex", "-1");
+      return target;
+    }
+
+    function showRoute(route, scrollTarget, { replace = false, focus = false } = {}) {
       if (!routeNames.has(route)) route = "home";
+      const focusBefore = document.activeElement;
       if (activeRoute === "partner" && route !== "partner") partnerUI?.close();
       if (route !== "login") {
         recoveryRequested = false;
@@ -1235,6 +1251,12 @@ marketingConsentBanner.addEventListener("keydown", event => {
       if (route === "cart") setCheckoutStep(1);
       if (route === "admin" && currentUser?.is_admin === true) loadAdminDashboard();
 
+      // Move focus on an explicit navigation (link, Back, Forward), or when the
+      // focused control was just hidden with its view or the mobile menu. A
+      // page load keeps focus where the browser put it.
+      const focusLost = focusBefore && focusBefore !== document.body && !focusBefore.getClientRects().length;
+      if (focus || focusLost) routeFocusTarget(selected, scrollTarget)?.focus({ preventScroll: true });
+
       if (scrollTarget) {
         requestAnimationFrame(() => {
           const target = document.getElementById(scrollTarget);
@@ -1263,7 +1285,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       const link = event.target.closest(".route-link");
       if (!link) return;
       event.preventDefault();
-      showRoute(link.dataset.route, link.dataset.scroll);
+      showRoute(link.dataset.route, link.dataset.scroll, { focus: true });
       if (link.dataset.authPanelTarget) showAuthPanel(link.dataset.authPanelTarget);
     });
 
@@ -1289,7 +1311,9 @@ marketingConsentBanner.addEventListener("keydown", event => {
       captureRecoveryLocation();
       const fragment = window.location.hash.slice(1);
       const scrollTarget = window.history.state?.scrollTarget || (document.getElementById(fragment) ? fragment : undefined);
-      showRoute(recoveryRequested ? "login" : routeFromLocation(), scrollTarget, { replace: true });
+      // Back and Forward (popstate, hashchange) move focus like a link; the
+      // first render on page load (no event) does not.
+      showRoute(recoveryRequested ? "login" : routeFromLocation(), scrollTarget, { replace: true, focus: Boolean(event) });
       if (recoveryRequested) void openPasswordRecovery();
     }
     window.addEventListener("hashchange", showLocationRoute);
