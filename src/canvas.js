@@ -2285,6 +2285,31 @@ marketingConsentBanner.addEventListener("keydown", event => {
       }
     }
 
+    // The restocked row and its button leave the list: focus moves to the next
+    // profile to clean up, else to the empty state or the « À nettoyer »
+    // filter. After a failure, focus returns to the same button for a retry.
+    // The toast already announces the outcome once.
+    function focusAfterRestock(stockId, queue, restocked) {
+      const list = document.getElementById("admin-inventory-list");
+      const active = document.activeElement;
+      if (active && active !== document.body && !list?.contains(active)) return;
+      const usable = id => {
+        const target = list?.querySelector(`.admin-restock-stock[data-stock-id="${CSS.escape(id)}"]`);
+        return target && !target.disabled && target.getClientRects().length ? target : null;
+      };
+      const index = queue.indexOf(stockId);
+      const candidates = restocked
+        ? [...queue.slice(index + 1), ...queue.slice(0, Math.max(index, 0)).reverse()]
+        : [stockId, ...queue.slice(index + 1), ...queue.slice(0, Math.max(index, 0)).reverse()];
+      for (const id of candidates) {
+        const target = usable(id);
+        if (target) return target.focus();
+      }
+      const empty = list?.querySelector("[data-stock-empty]");
+      if (empty) return empty.focus();
+      document.querySelector('.admin-stock-filter[data-stock-filter="cleanup"]')?.focus();
+    }
+
     async function loadAdminInventory() {
       const list = document.getElementById("admin-inventory-list");
       if (!list || currentUser?.is_admin !== true) return;
@@ -2323,7 +2348,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         </div>`;
           }).join("");
           return `${header}${profiles}</div></article>`;
-        }).join("") || `<p class="py-10 text-center text-sm text-black/60">${t(showCleanupOnly ? "Aucun profil à nettoyer." : "Aucun compte en stock.")}</p>`;
+        }).join("") || `<p class="py-10 text-center text-sm text-black/60" tabindex="-1" data-stock-empty>${t(showCleanupOnly ? "Aucun profil à nettoyer." : "Aucun compte en stock.")}</p>`;
         list.querySelectorAll(".admin-restock-stock").forEach(button => {
           button.addEventListener("click", async () => {
             const confirmation = t("Confirme que le profil {profile} du compte {account} a été nettoyé : sessions fermées et profil réinitialisé. Il redeviendra disponible et pourra être attribué immédiatement.", {
@@ -2333,17 +2358,22 @@ marketingConsentBanner.addEventListener("keydown", event => {
             if (!window.confirm(confirmation)) return;
             // Disabled at once so a double click sends a single confirmation.
             button.disabled = true;
+            const stockId = button.dataset.stockId;
+            const queue = [...list.querySelectorAll(".admin-restock-stock")].map(other => other.dataset.stockId);
+            let restocked = false;
             try {
-              const result = await apiRequest(`/admin/inventory/${encodeURIComponent(button.dataset.stockId)}/restock`, {
+              const result = await apiRequest(`/admin/inventory/${encodeURIComponent(stockId)}/restock`, {
                 method: "POST",
                 body: JSON.stringify({ confirm_cleaned: true })
               });
+              restocked = true;
               const fulfilled = Number(result.stock_reconciliation?.fulfilled || 0);
               showToast(fulfilled > 0 ? "Profil remis en stock et attribué à une commande payée" : "Profil remis en stock");
             } catch (error) {
               showToast(error.message || "Remise en stock impossible");
             }
             await Promise.all([loadAdminInventory(), loadAdminOverview(), loadAdminAudit(), loadAdminOrders()]);
+            focusAfterRestock(stockId, queue, restocked);
           });
         });
         list.querySelectorAll(".admin-toggle-stock-profiles").forEach(button => {
@@ -2980,12 +3010,29 @@ marketingConsentBanner.addEventListener("keydown", event => {
         .join(" ");
     }
 
+    const faqSearch = document.getElementById("faq-search");
+    const faqList = document.getElementById("faq-list");
+    const faqEmpty = document.getElementById("faq-empty");
+    const faqStatus = document.getElementById("faq-status");
+    let faqAnnouncement = 0;
+
     function filterFaq(term) {
       const tokens = normalizeSearch(term).split(/\s+/).filter(token => token.length > 1);
+      let shown = 0;
       document.querySelectorAll(".faq-item").forEach(item => {
         const haystack = normalizeSearch(`${item.textContent} ${item.dataset.keywords}`);
-        item.classList.toggle("hidden", tokens.length > 0 && !tokens.every(token => haystack.includes(token)));
+        const hidden = tokens.length > 0 && !tokens.every(token => haystack.includes(token));
+        item.classList.toggle("hidden", hidden);
+        if (!hidden) shown += 1;
       });
+      const empty = shown === 0;
+      faqList.classList.toggle("hidden", empty);
+      faqEmpty.classList.toggle("hidden", !empty);
+      // Announced once typing pauses, so each keystroke does not interrupt.
+      window.clearTimeout(faqAnnouncement);
+      faqAnnouncement = window.setTimeout(() => {
+        faqStatus.textContent = empty ? t("Aucune question trouvée.") : "";
+      }, 400);
     }
 
     const faqCategories = [...document.querySelectorAll(".faq-category")];
@@ -2997,14 +3044,20 @@ marketingConsentBanner.addEventListener("keydown", event => {
       });
     }
 
-    document.getElementById("faq-search").addEventListener("input", event => {
+    faqSearch.addEventListener("input", event => {
       setFaqCategoryState("");
       filterFaq(event.target.value);
+    });
+    document.getElementById("faq-clear").addEventListener("click", () => {
+      faqSearch.value = "";
+      setFaqCategoryState("");
+      filterFaq("");
+      faqSearch.focus();
     });
     faqCategories.forEach(button => {
       button.addEventListener("click", () => {
         const filter = button.dataset.filter || button.textContent.trim();
-        document.getElementById("faq-search").value = button.textContent.trim();
+        faqSearch.value = button.textContent.trim();
         setFaqCategoryState(filter);
         filterFaq(filter);
       });
