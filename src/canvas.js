@@ -2950,12 +2950,29 @@ marketingConsentBanner.addEventListener("keydown", event => {
         .join(" ");
     }
 
+    const faqSearch = document.getElementById("faq-search");
+    const faqList = document.getElementById("faq-list");
+    const faqEmpty = document.getElementById("faq-empty");
+    const faqStatus = document.getElementById("faq-status");
+    let faqAnnouncement = 0;
+
     function filterFaq(term) {
       const tokens = normalizeSearch(term).split(/\s+/).filter(token => token.length > 1);
+      let shown = 0;
       document.querySelectorAll(".faq-item").forEach(item => {
         const haystack = normalizeSearch(`${item.textContent} ${item.dataset.keywords}`);
-        item.classList.toggle("hidden", tokens.length > 0 && !tokens.every(token => haystack.includes(token)));
+        const hidden = tokens.length > 0 && !tokens.every(token => haystack.includes(token));
+        item.classList.toggle("hidden", hidden);
+        if (!hidden) shown += 1;
       });
+      const empty = shown === 0;
+      faqList.classList.toggle("hidden", empty);
+      faqEmpty.classList.toggle("hidden", !empty);
+      // Announced once typing pauses, so each keystroke does not interrupt.
+      window.clearTimeout(faqAnnouncement);
+      faqAnnouncement = window.setTimeout(() => {
+        faqStatus.textContent = empty ? t("Aucune question trouvée.") : "";
+      }, 400);
     }
 
     const faqCategories = [...document.querySelectorAll(".faq-category")];
@@ -2967,14 +2984,20 @@ marketingConsentBanner.addEventListener("keydown", event => {
       });
     }
 
-    document.getElementById("faq-search").addEventListener("input", event => {
+    faqSearch.addEventListener("input", event => {
       setFaqCategoryState("");
       filterFaq(event.target.value);
+    });
+    document.getElementById("faq-clear").addEventListener("click", () => {
+      faqSearch.value = "";
+      setFaqCategoryState("");
+      filterFaq("");
+      faqSearch.focus();
     });
     faqCategories.forEach(button => {
       button.addEventListener("click", () => {
         const filter = button.dataset.filter || button.textContent.trim();
-        document.getElementById("faq-search").value = button.textContent.trim();
+        faqSearch.value = button.textContent.trim();
         setFaqCategoryState(filter);
         filterFaq(filter);
       });
