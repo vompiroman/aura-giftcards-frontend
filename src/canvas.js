@@ -2248,6 +2248,8 @@ marketingConsentBanner.addEventListener("keydown", event => {
     async function downloadAdminOrdersExport() {
       const button = document.getElementById("admin-orders-export");
       if (!button || currentUser?.is_admin !== true) return;
+      const exportStatus = document.getElementById("admin-orders-export-status");
+      if (exportStatus) exportStatus.textContent = "";
       const originalLabel = button.innerHTML;
       button.disabled = true;
       button.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Préparation…';
@@ -2275,7 +2277,15 @@ marketingConsentBanner.addEventListener("keydown", event => {
         link.click();
         link.remove();
         URL.revokeObjectURL(url);
-        showToast("Le fichier Excel est prêt");
+        // The API stops at 10,000 orders, most recent first, and says so in
+        // this header. The toast announces it once; the warning stays on screen.
+        if (response.headers.get("X-Export-Truncated") === "true") {
+          const warning = t("Export limité aux 10 000 commandes les plus récentes : les plus anciennes n’y figurent pas.");
+          if (exportStatus) exportStatus.textContent = warning;
+          showToast(warning);
+        } else {
+          showToast("Le fichier Excel est prêt");
+        }
         loadAdminAudit();
       } catch (error) {
         showToast(error.message || "Export impossible");
