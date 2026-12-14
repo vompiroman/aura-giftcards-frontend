@@ -43,6 +43,12 @@ function captureRecoveryLocation() {
 captureRecoveryLocation();
 
 const views = [...document.querySelectorAll("[data-view]")];
+
+// Every scroll started from JavaScript goes through this choice: an explicit
+// behavior "smooth" overrides the CSS reduced-motion rule, so the system
+// preference is read again at each scroll.
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const scrollMotion = () => reducedMotion.matches ? "instant" : "smooth";
     const navLinks = [...document.querySelectorAll(".nav-link")];
     const mobileMenu = document.getElementById("mobile-menu");
     const mobileToggle = document.getElementById("mobile-menu-toggle");
@@ -1188,8 +1194,24 @@ marketingConsentBanner.addEventListener("keydown", event => {
       }
     }
 
-    function showRoute(route, scrollTarget, { replace = false } = {}) {
+    // Where keyboard and screen reader users land after a view change: the
+    // section asked for (its heading if it has one), else the visible <h1> of
+    // the view. Only headings and sections get tabindex="-1", so they take
+    // focus without joining the Tab order.
+    function routeFocusTarget(view, scrollTarget) {
+      const section = scrollTarget ? document.getElementById(scrollTarget) : null;
+      const candidates = section
+        ? [section.querySelector("h1, h2, h3"), section]
+        : [...view.querySelectorAll("h1")];
+      const target = candidates.find(element => element?.getClientRects().length);
+      if (!target) return null;
+      if (!target.matches("a[href], button, input, select, textarea, [tabindex]")) target.setAttribute("tabindex", "-1");
+      return target;
+    }
+
+    function showRoute(route, scrollTarget, { replace = false, focus = false } = {}) {
       if (!routeNames.has(route)) route = "home";
+      const focusBefore = document.activeElement;
       if (activeRoute === "partner" && route !== "partner") partnerUI?.close();
       if (route !== "login") {
         recoveryRequested = false;
@@ -1235,13 +1257,19 @@ marketingConsentBanner.addEventListener("keydown", event => {
       if (route === "cart") setCheckoutStep(1);
       if (route === "admin" && currentUser?.is_admin === true) loadAdminDashboard();
 
+      // Move focus on an explicit navigation (link, Back, Forward), or when the
+      // focused control was just hidden with its view or the mobile menu. A
+      // page load keeps focus where the browser put it.
+      const focusLost = focusBefore && focusBefore !== document.body && !focusBefore.getClientRects().length;
+      if (focus || focusLost) routeFocusTarget(selected, scrollTarget)?.focus({ preventScroll: true });
+
       if (scrollTarget) {
         requestAnimationFrame(() => {
           const target = document.getElementById(scrollTarget);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (target) target.scrollIntoView({ behavior: scrollMotion(), block: "start" });
         });
       } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: scrollMotion() });
       }
     }
 
@@ -1263,7 +1291,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       const link = event.target.closest(".route-link");
       if (!link) return;
       event.preventDefault();
-      showRoute(link.dataset.route, link.dataset.scroll);
+      showRoute(link.dataset.route, link.dataset.scroll, { focus: true });
       if (link.dataset.authPanelTarget) showAuthPanel(link.dataset.authPanelTarget);
     });
 
@@ -1273,7 +1301,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       example.classList.remove("tracking-example-highlight");
       requestAnimationFrame(() => {
         example.classList.add("tracking-example-highlight");
-        example.scrollIntoView({ behavior: "smooth", block: "center" });
+        example.scrollIntoView({ behavior: scrollMotion(), block: "center" });
         example.focus({ preventScroll: true });
       });
       window.setTimeout(() => example.classList.remove("tracking-example-highlight"), 1400);
@@ -1289,7 +1317,9 @@ marketingConsentBanner.addEventListener("keydown", event => {
       captureRecoveryLocation();
       const fragment = window.location.hash.slice(1);
       const scrollTarget = window.history.state?.scrollTarget || (document.getElementById(fragment) ? fragment : undefined);
-      showRoute(recoveryRequested ? "login" : routeFromLocation(), scrollTarget, { replace: true });
+      // Back and Forward (popstate, hashchange) move focus like a link; the
+      // first render on page load (no event) does not.
+      showRoute(recoveryRequested ? "login" : routeFromLocation(), scrollTarget, { replace: true, focus: Boolean(event) });
       if (recoveryRequested) void openPasswordRecovery();
     }
     window.addEventListener("hashchange", showLocationRoute);
@@ -1557,7 +1587,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         if (Number(indicator.dataset.stepIndicator) === step) indicator.setAttribute("aria-current", "step");
         else indicator.removeAttribute("aria-current");
       });
-      if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
+      if (scroll) window.scrollTo({ top: 0, behavior: scrollMotion() });
     }
 
     const customerForm = document.getElementById("customer-form");
@@ -2362,7 +2392,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
           button.addEventListener("click", () => {
             const form = document.getElementById("admin-stock-form");
             form.elements.account_email.value = button.dataset.accountEmail;
-            form.scrollIntoView({ behavior: "smooth", block: "start" });
+            form.scrollIntoView({ behavior: scrollMotion(), block: "start" });
             form.querySelector('[name="profile_name"]')?.focus({ preventScroll: true });
           });
         });
