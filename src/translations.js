@@ -1110,6 +1110,8 @@ const phrases = [
   ["Annulée le", "Cancelled on", "أُلغي في"],
   ["Nettoyage terminé — remettre en stock", "Cleanup done — return to stock", "اكتمل التنظيف — إعادة إلى المخزون"],
   ["Aucun profil à nettoyer.", "No profiles to clean up.", "لا توجد ملفات بانتظار التنظيف."],
+  ["{count} disponible(s)", "{count} available", "{count} متاح"],
+  ["Liste incomplète : seuls les 20 000 profils les plus récents sont affichés. Les compteurs portent sur tout le stock.", "Incomplete list: only the 20,000 most recent profiles are shown. The counters cover the whole stock.", "قائمة غير مكتملة: تُعرض أحدث 20 000 ملف فقط. تشمل العدادات المخزون كله."],
   ["Confirme que le profil {profile} du compte {account} a été nettoyé : sessions fermées et profil réinitialisé. Il redeviendra disponible et pourra être attribué immédiatement.", "Confirm that profile {profile} on account {account} has been cleaned up: sessions signed out and profile reset. It will become available again and may be assigned immediately.", "أكّد أنه تم تنظيف الملف {profile} في الحساب {account}: أُغلقت الجلسات وأُعيد ضبط الملف. سيصبح متاحًا من جديد وقد يُخصَّص فورًا."],
   ["Profil remis en stock et attribué à une commande payée", "Profile returned to stock and assigned to a paid order", "أُعيد الملف إلى المخزون وخُصّص لطلب مدفوع"],
   ["Profil remis en stock", "Profile returned to stock", "أُعيد الملف إلى المخزون"],
