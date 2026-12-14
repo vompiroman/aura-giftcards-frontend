@@ -177,6 +177,9 @@ let adminLoaded = false;
 const adminSecurity = createAdminSecurity({ api: apiRequest, t, onVerified: () => void loadAdminDashboard() });
 let adminRevenueReport = null;
 let adminInventory = [];
+// Only the latest inventory request may render: a slower answer to an older
+// filter click must not replace the view asked for last.
+let adminInventoryRequest = 0;
 let adminStockFilter = "all";
 const expandedStockAccounts = new Set();
 const netflixLoginRequests = new Map();
@@ -2324,14 +2327,21 @@ marketingConsentBanner.addEventListener("keydown", event => {
       const list = document.getElementById("admin-inventory-list");
       if (!list || currentUser?.is_admin !== true) return;
       try {
-        const result = await apiRequest("/admin/inventory");
+        const showCleanupOnly = adminStockFilter === "cleanup";
+        const request = ++adminInventoryRequest;
+        // The server filters the cleanup queue and counts both totals over the
+        // whole stock. An API without counts falls back to the rows received.
+        const result = await apiRequest(showCleanupOnly ? "/admin/inventory?view=cleanup" : "/admin/inventory");
+        if (request !== adminInventoryRequest) return;
         adminInventory = (Array.isArray(result.inventory) ? result.inventory : []).filter(
           item => String(item?.service || "").trim().toLowerCase() === "netflix",
         );
-        document.getElementById("admin-stock-count").textContent = `${adminInventory.filter(item => !item.is_used).length} disponible(s)`;
         const cleanupProfiles = adminInventory.filter(item => item.awaiting_cleanup);
-        document.getElementById("admin-stock-cleanup-count").textContent = formatLocalizedNumber(cleanupProfiles.length);
-        const showCleanupOnly = adminStockFilter === "cleanup";
+        const counted = value => Number.isInteger(value) && value >= 0 ? value : null;
+        const availableCount = counted(result.counts?.available) ?? adminInventory.filter(item => !item.is_used).length;
+        const cleanupCount = counted(result.counts?.cleanup) ?? cleanupProfiles.length;
+        document.getElementById("admin-stock-count").textContent = t("{count} disponible(s)", { count: formatLocalizedNumber(availableCount) });
+        document.getElementById("admin-stock-cleanup-count").textContent = formatLocalizedNumber(cleanupCount);
         document.querySelectorAll(".admin-stock-filter").forEach(button => {
           button.setAttribute("aria-pressed", String(button.dataset.stockFilter === adminStockFilter));
         });
@@ -2359,6 +2369,9 @@ marketingConsentBanner.addEventListener("keydown", event => {
           }).join("");
           return `${header}${profiles}</div></article>`;
         }).join("") || `<p class="py-10 text-center text-sm text-black/60" tabindex="-1" data-stock-empty>${t(showCleanupOnly ? "Aucun profil à nettoyer." : "Aucun compte en stock.")}</p>`;
+        if (result.truncated === true) {
+          list.insertAdjacentHTML("afterbegin", `<p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900" data-stock-truncated>${t("Liste incomplète : seuls les 20 000 profils les plus récents sont affichés. Les compteurs portent sur tout le stock.")}</p>`);
+        }
         list.querySelectorAll(".admin-restock-stock").forEach(button => {
           button.addEventListener("click", async () => {
             const confirmation = t("Confirme que le profil {profile} du compte {account} a été nettoyé : sessions fermées et profil réinitialisé. Il redeviendra disponible et pourra être attribué immédiatement.", {
