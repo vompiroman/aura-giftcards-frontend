@@ -15,7 +15,7 @@
     "test:orders": "node scripts/test-order-display.mjs",
     "test:inventory": "node scripts/test-inventory-groups.mjs",
     "test:proxy": "node --test scripts/test-proxy-middleware.mjs",
-    "test:interface": "node --test scripts/test-interface.mjs scripts/test-audit-regressions.mjs scripts/test-growth-roadmap.mjs scripts/test-seo.mjs scripts/test-netflix-cleanup.mjs scripts/test-netflix-code.mjs scripts/test-netflix-restock-focus.mjs",
+    "test:interface": "node --test scripts/test-interface.mjs scripts/test-audit-regressions.mjs scripts/test-growth-roadmap.mjs scripts/test-seo.mjs scripts/test-netflix-cleanup.mjs scripts/test-netflix-code.mjs scripts/test-home-reflow.mjs scripts/test-faq-search.mjs scripts/test-netflix-restock-focus.mjs",
     "check": "npm run build && npm run test:funnel && npm run test:session && npm run test:phone && npm run test:i18n && npm run test:orders && npm run test:inventory && npm run test:proxy && node scripts/validate-site.mjs"
   },
   "devDependencies": {
