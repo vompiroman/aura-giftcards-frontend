@@ -43,6 +43,12 @@ function captureRecoveryLocation() {
 captureRecoveryLocation();
 
 const views = [...document.querySelectorAll("[data-view]")];
+
+// Every scroll started from JavaScript goes through this choice: an explicit
+// behavior "smooth" overrides the CSS reduced-motion rule, so the system
+// preference is read again at each scroll.
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const scrollMotion = () => reducedMotion.matches ? "instant" : "smooth";
     const navLinks = [...document.querySelectorAll(".nav-link")];
     const mobileMenu = document.getElementById("mobile-menu");
     const mobileToggle = document.getElementById("mobile-menu-toggle");
@@ -1260,10 +1266,10 @@ marketingConsentBanner.addEventListener("keydown", event => {
       if (scrollTarget) {
         requestAnimationFrame(() => {
           const target = document.getElementById(scrollTarget);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (target) target.scrollIntoView({ behavior: scrollMotion(), block: "start" });
         });
       } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: scrollMotion() });
       }
     }
 
@@ -1295,7 +1301,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
       example.classList.remove("tracking-example-highlight");
       requestAnimationFrame(() => {
         example.classList.add("tracking-example-highlight");
-        example.scrollIntoView({ behavior: "smooth", block: "center" });
+        example.scrollIntoView({ behavior: scrollMotion(), block: "center" });
         example.focus({ preventScroll: true });
       });
       window.setTimeout(() => example.classList.remove("tracking-example-highlight"), 1400);
@@ -1581,7 +1587,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         if (Number(indicator.dataset.stepIndicator) === step) indicator.setAttribute("aria-current", "step");
         else indicator.removeAttribute("aria-current");
       });
-      if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
+      if (scroll) window.scrollTo({ top: 0, behavior: scrollMotion() });
     }
 
     const customerForm = document.getElementById("customer-form");
@@ -2356,7 +2362,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
           button.addEventListener("click", () => {
             const form = document.getElementById("admin-stock-form");
             form.elements.account_email.value = button.dataset.accountEmail;
-            form.scrollIntoView({ behavior: "smooth", block: "start" });
+            form.scrollIntoView({ behavior: scrollMotion(), block: "start" });
             form.querySelector('[name="profile_name"]')?.focus({ preventScroll: true });
           });
         });
