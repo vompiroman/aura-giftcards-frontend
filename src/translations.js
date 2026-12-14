@@ -528,6 +528,7 @@ const phrases = [
   ["Consulte les conditions de vente, la politique de confidentialité et les règles de remboursement d’Aura Stream.", "Read Aura Stream’s terms of sale, privacy policy and refund rules.", "اطّلع على شروط البيع وسياسة الخصوصية وقواعد الاسترجاع لدى Aura Stream."],
   ["Mon compte", "My account", "حسابي"],
   ["Compte administrateur", "Administrator account", "حساب الإدارة"],
+  ["L’administration n’a pas pu se charger. Vérifiez la connexion puis réessayez.", "The administration could not load. Check your connection and try again.", "تعذّر تحميل الإدارة. تحقّق من الاتصال ثم أعد المحاولة."],
   ["Aucun résultat", "No results", "لا توجد نتائج"],
   ["Aucune commande pour le moment.", "No orders yet.", "لا توجد طلبات حتى الآن."],
   ["Aucune commande ne correspond à ces filtres.", "No orders match these filters.", "لا توجد طلبات مطابقة لهذه التصفية."],

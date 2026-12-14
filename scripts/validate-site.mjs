@@ -5,9 +5,10 @@ import { translateForLanguage } from "../src/i18n.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-const [html, app, styles, session, catalog, vercel, robots, sitemap, distHtml, distCss] = await Promise.all([
+const [html, mainApp, adminApp, styles, session, catalog, vercel, robots, sitemap, distHtml, distCss] = await Promise.all([
   read("../index.html"),
   read("../src/canvas.js"),
+  read("../src/admin.js"),
   read("../src/canvas.css"),
   read("../src/session.js"),
   read("../src/catalog.js"),
@@ -18,6 +19,8 @@ const [html, app, styles, session, catalog, vercel, robots, sitemap, distHtml, d
   read("../dist/canvas.css"),
 ]);
 
+// The application source: the main module and the admin chunk it loads on demand.
+const app = [mainApp, adminApp].join("\n");
 const source = [html, app, styles, session, catalog, vercel, robots, sitemap].join("\n");
 if (/connect\.facebook\.net|graph\.facebook\.com|facebook\.com\/tr\b/i.test(source)) {
   throw new Error("Transport marketing tiers réintroduit");
