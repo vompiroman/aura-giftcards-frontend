@@ -377,6 +377,95 @@ export function createAdmin({
       }).join("");
     }
 
+    function openBaridiMobDialog(order, opener) {
+      const revision = getAuthRevision();
+      const dialog = document.createElement("dialog");
+      dialog.className = "admin-stock-dialog m-auto w-[min(94vw,470px)] rounded-3xl border border-black/10 bg-white p-0 text-graphite shadow-2xl";
+      dialog.setAttribute("aria-labelledby", "baridimob-title");
+      dialog.innerHTML = `
+        <form class="grid gap-4 p-5 sm:p-7" autocomplete="off">
+          <h2 id="baridimob-title" class="font-title text-xl font-bold">${t("Virement BaridiMob")}</h2>
+          <div class="rounded-xl bg-black/5 p-3">
+            <p class="break-all text-xs" dir="ltr">${escapeHTML(order.order_id)}</p>
+            <p class="mt-1 break-all text-sm">${escapeHTML(order.assigned_email || "")}</p>
+            <p class="mt-2 font-title text-xl font-bold">${escapeHTML(formatPrice(Number(order.amount)))}</p>
+          </div>
+          <label class="grid gap-1 text-sm font-bold">${t("Référence du virement")}
+            <input name="reference" dir="ltr" required maxlength="80" spellcheck="false" autofocus class="min-h-11 min-w-0 rounded-xl border border-black/20 px-3 font-normal">
+          </label>
+          <label class="grid gap-1 text-sm font-bold">${t("Montant reçu (DA)")}
+            <input name="amount" dir="ltr" required inputmode="decimal" maxlength="14" class="min-h-11 min-w-0 rounded-xl border border-black/20 px-3 font-normal">
+          </label>
+          <label class="flex items-start gap-2 text-sm leading-5">
+            <input name="verified" type="checkbox" required class="mt-1 h-4 w-4 shrink-0">
+            <span>${t("J’ai vérifié le crédit sur mon compte BaridiMob et le client ne paiera pas par carte.")}</span>
+          </label>
+          <p class="text-xs leading-5 text-black/70">${t("La confirmation lance la livraison habituelle. Un lien SlickPay existant peut rester utilisable.")}</p>
+          <p role="alert" class="hidden text-sm font-bold text-red-700"></p>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" class="min-h-11 rounded-xl border border-black/15 px-4 text-sm font-bold">${t("Annuler")}</button>
+            <button type="submit" class="min-h-11 rounded-xl bg-graphite px-4 text-sm font-bold text-white disabled:opacity-50">${t("Confirmer le virement")}</button>
+          </div>
+        </form>`;
+      const form = dialog.querySelector("form");
+      const feedback = form.querySelector('[role="alert"]');
+      const submit = form.querySelector('[type="submit"]');
+      const cancel = form.querySelector('[type="button"]');
+      const warn = message => {
+        feedback.textContent = t(message);
+        feedback.classList.remove("hidden");
+      };
+      cancel.onclick = () => dialog.close();
+      dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+      dialog.onclose = () => dialog.remove();
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        if (revision !== getAuthRevision() || getCurrentUser()?.is_admin !== true) return dialog.close();
+        const reference = form.elements.reference.value.trim();
+        const rawAmount = form.elements.amount.value.trim().replace(",", ".");
+        const amount = Number(rawAmount);
+        const length = reference.replace(/[ /_-]/g, "").length;
+        if (!/^[a-zA-Z0-9 /_-]+$/.test(reference) || length < 4 || length > 64) {
+          warn("Référence de virement invalide.");
+          return form.elements.reference.focus();
+        }
+        if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount) || amount !== Number(order.amount)) {
+          warn("Le montant reçu doit correspondre au total de la commande.");
+          return form.elements.amount.focus();
+        }
+        const verified = form.elements.verified.checked;
+        if (!verified) return;
+        for (const control of form.elements) control.disabled = true;
+        try {
+          const result = await apiRequest("/admin/confirm-baridimob", {
+            method: "POST", body: JSON.stringify({ order_id: order.order_id, amount, reference, verified })
+          });
+          if (result?.payment_status !== "paid") throw new Error();
+          dialog.close();
+          if (revision !== getAuthRevision()) return;
+          showToast(result.fulfillment_review || result.promo_unavailable ? "Virement enregistré. Livraison à vérifier."
+            : result.waiting_for_stock ? "Virement enregistré. En attente de stock."
+            : result.awaiting_manual_activation ? "Virement enregistré. Activation manuelle à faire."
+            : "Payée par virement BaridiMob");
+          await Promise.all([loadAdminOrders(), loadAdminOverview(), loadAdminAudit(), loadAdminInventory()]);
+        } catch (error) {
+          if (!dialog.open) return;
+          if (error.status === 400 || error.status === 409) {
+            for (const control of form.elements) control.disabled = false;
+            warn(error.message);
+          } else {
+            dialog.close();
+            showToast("Confirmation indisponible. Vérifie le statut avant de réessayer.");
+            await loadAdminOrders();
+          }
+        }
+      };
+      document.body.append(dialog);
+      opener.focus({ preventScroll: true });
+      dialog.showModal();
+    }
+
     async function loadAdminOrders() {
       const list = document.getElementById("admin-orders-list");
       if (!list || getCurrentUser()?.is_admin !== true) return;
@@ -429,7 +518,7 @@ export function createAdmin({
           return `<article class="rounded-2xl border border-black/10 p-4 sm:p-5">
             <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(order.order_id)}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${paymentClass}">${escapeHTML(adminPaymentStatusLabel(order.payment_status || "unpaid"))}</span></div>
+                <div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(order.order_id)}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${paymentClass}">${escapeHTML(order.payment_confirmation_source === "baridimob" && order.payment_status === "paid" ? t("Payée par virement BaridiMob") : adminPaymentStatusLabel(order.payment_status || "unpaid"))}</span></div>
                 <p class="mt-2 truncate text-sm text-black/65">${escapeHTML(order.assigned_email || "Sans e-mail")}</p>
                 ${whatsapp ? `<a class="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#148A45] hover:underline" href="https://wa.me/${escapeHTML(whatsappDigits)}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>${escapeHTML(whatsapp)}</a>` : '<p class="mt-1 text-xs text-black/60">WhatsApp non renseigné</p>'}
                 <p class="mt-1 text-xs text-black/60">${items || "Aucun article"} · ${formatDateTime(order.created_at)}</p>
@@ -438,6 +527,7 @@ export function createAdmin({
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <strong class="font-title text-lg">${formatPrice(Number(order.amount || 0))}</strong>
+                ${order.can_confirm_baridimob && order.status === "pending" && order.payment_status === "unpaid" ? `<button type="button" class="admin-baridimob min-h-11 rounded-xl border border-black/15 px-3 text-xs font-bold hover:bg-black/5" data-order-id="${escapeHTML(order.order_id)}"><i class="fa-solid fa-receipt me-2" aria-hidden="true"></i>${t("Virement BaridiMob")}</button>` : ""}
                 ${followUp.disconnect ? `<button class="admin-mark-disconnected min-h-11 rounded-xl bg-aura px-3 text-xs font-bold text-white transition hover:bg-[#BE2E3D]" type="button" data-order-id="${escapeHTML(order.order_id)}">Marquer déconnecté</button>` : ""}
                 <select class="admin-order-status-select min-h-11 rounded-xl border border-black/15 bg-white px-3 text-xs font-bold" aria-label="${escapeHTML(t("Statut de la commande {reference}", { reference: order.order_id }))}" data-order-id="${escapeHTML(order.order_id)}">
                   ${(order.partner_wallet_refunded_at ? ["cancelled"] : ["pending", "active", "completed", "cancelled"]).map(status =>
@@ -448,6 +538,12 @@ export function createAdmin({
             </div>
           </article>`;
         }).join("") || '<p class="py-10 text-center text-sm text-black/60">Aucune commande ne correspond aux filtres.</p>';
+        list.querySelectorAll(".admin-baridimob").forEach(button => {
+          button.onclick = () => {
+            const order = orders.find(item => item.order_id === button.dataset.orderId);
+            if (order?.can_confirm_baridimob) openBaridiMobDialog(order, button);
+          };
+        });
         list.querySelectorAll(".admin-order-status-select").forEach(select => {
           select.addEventListener("change", async () => {
             const target = orders.find(order => order.order_id === select.dataset.orderId);
@@ -876,6 +972,7 @@ export function createAdmin({
       const labels = {
         admin_login: "Connexion administrateur",
         admin_orders_export: "Export du suivi des commandes",
+        admin_baridimob_payment: "Virement BaridiMob confirmé",
         admin_order_status_update: "Mise à jour du statut d’une commande",
         admin_inventory_create: "Ajout de comptes au stock",
         admin_inventory_delete: "Suppression d’un compte du stock",
