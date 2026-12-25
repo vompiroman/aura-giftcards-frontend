@@ -5,6 +5,7 @@ import { formatLocalizedDate, formatLocalizedNumber, getLanguage, getLocale, t }
 import { landingRoutes } from "./catalog.js";
 import { orderItemPresentation } from "./order-display.js";
 import { groupInventoryByAccount, groupedInventoryPayload } from "./inventory-groups.js";
+import { orderPhone, showPhoneOrderForm } from "./admin-phone-order.js";
 import { createAdminSecurity } from "./admin-security.js";
 
 export function createAdmin({
@@ -466,21 +467,45 @@ export function createAdmin({
       dialog.showModal();
     }
 
+    const orderSearch = document.getElementById("admin-order-search");
+    let searchTimer;
+    orderSearch?.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      ++adminOrdersLoad;
+      const list = document.getElementById("admin-orders-list");
+      // Retirer les actions du client précédent dès que le numéro change.
+      list.replaceChildren();
+      document.getElementById("admin-orders-page").textContent = "";
+      document.getElementById("admin-orders-prev").disabled = true;
+      document.getElementById("admin-orders-next").disabled = true;
+      if (orderPhone(orderSearch.value) || !orderSearch.value.trim()) {
+        adminOrdersPage = 1;
+        searchTimer = setTimeout(loadAdminOrders, 250);
+      } else {
+        list.textContent = t("Complète le numéro ou appuie sur Filtrer pour rechercher une référence ou un e-mail.");
+      }
+    });
+
     async function loadAdminOrders() {
+      clearTimeout(searchTimer);
       const list = document.getElementById("admin-orders-list");
       if (!list || getCurrentUser()?.is_admin !== true) return;
       const load = ++adminOrdersLoad;
       const revision = getAuthRevision();
       list.innerHTML = '<p class="py-8 text-center text-sm text-black/60"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Chargement…</p>';
+      const search = orderSearch?.value.trim() || "";
+      const phone = orderPhone(search);
       const params = new URLSearchParams({
         page: String(adminOrdersPage),
         limit: "25",
-        search: document.getElementById("admin-order-search")?.value.trim() || "",
+        search: phone ? "" : search,
         service: document.getElementById("admin-order-service")?.value || "",
         status: document.getElementById("admin-order-status")?.value || ""
       });
       try {
-        const result = await apiRequest(`/admin/all-orders?${params}`);
+        const result = phone
+          ? await apiRequest(`/admin/orders-by-phone?${params}`, { method: "POST", body: JSON.stringify({ phone }) })
+          : await apiRequest(`/admin/all-orders?${params}`);
         if (load !== adminOrdersLoad || revision !== getAuthRevision()) return;
         const orders = Array.isArray(result.orders) ? result.orders : [];
         adminOrdersTotalPages = Math.max(1, Number(result.total_pages || 1));
@@ -538,6 +563,27 @@ export function createAdmin({
             </div>
           </article>`;
         }).join("") || '<p class="py-10 text-center text-sm text-black/60">Aucune commande ne correspond aux filtres.</p>';
+        if (phone && result.creation?.phone === phone && !orders.length && result.total === 0) {
+          const create = document.createElement("button");
+          create.id = "admin-new-phone-order";
+          create.type = "button";
+          create.className = "mx-auto min-h-11 max-w-full rounded-xl bg-graphite px-4 text-sm font-bold text-white hover:bg-aura";
+          create.textContent = t("Créer une commande pour {phone}", { phone: "\u2066" + phone + "\u2069" });
+          create.onclick = () => showPhoneOrderForm({
+            creation: result.creation, opener: create, apiRequest, formatPrice, localizedSubscriptionName,
+            isCurrent: () => revision === getAuthRevision() && getCurrentUser()?.is_admin === true,
+            onCreated(orderId) {
+              orderSearch.value = orderId;
+              document.getElementById("admin-order-service").value = "";
+              document.getElementById("admin-order-status").value = "";
+              adminOrdersPage = 1;
+              showToast("Commande créée. Paiement en attente.");
+              void loadAdminOrders();
+              void loadAdminAudit();
+            }
+          });
+          list.append(create);
+        }
         list.querySelectorAll(".admin-baridimob").forEach(button => {
           button.onclick = () => {
             const order = orders.find(item => item.order_id === button.dataset.orderId);
@@ -972,6 +1018,7 @@ export function createAdmin({
       const labels = {
         admin_login: "Connexion administrateur",
         admin_orders_export: "Export du suivi des commandes",
+        admin_phone_order_create: "Commande créée par téléphone",
         admin_baridimob_payment: "Virement BaridiMob confirmé",
         admin_order_status_update: "Mise à jour du statut d’une commande",
         admin_inventory_create: "Ajout de comptes au stock",
