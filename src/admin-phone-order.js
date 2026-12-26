@@ -26,11 +26,11 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
         </div>
       </div>
       <div class="grid min-w-0 gap-1 text-sm font-bold">
-        <label for="customer-email">${t("E-mail du compte")}</label>
+        <label for="customer-email">${t("E-mail du compte (facultatif)")}</label>
         <div class="relative min-w-0">
-          <input id="customer-email" type="email" name="email" dir="ltr" required maxlength="254" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
+          <input id="customer-email" type="email" name="email" dir="ltr" aria-describedby="email-help" maxlength="254" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
         </div>
-        <span class="text-xs font-normal leading-5 text-black/65">${t("Vérifie avec le client l’adresse du compte qui recevra la commande.")}</span>
+        <span id="email-help" class="text-xs font-normal leading-5 text-black/65">${t("Sans compte Aura Stream, laisse ce champ vide. Le suivi se fait par WhatsApp.")}</span>
       </div>
       <label class="grid min-w-0 gap-1 text-sm font-bold">${t("Offre")}
         <select name="offer" required class="min-h-11 w-full min-w-0 text-sm font-normal"></select>
@@ -41,14 +41,14 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
         </label>
         <label class="flex items-start gap-2"><input type="checkbox" name="friend" required class="mt-1 h-4 w-4 shrink-0">${t("Le client a ajouté @aura-stream sur Snapchat.")}</label>
       </fieldset>
-      <p data-credentials class="hidden text-sm text-black/70">${t("Après paiement, le client renseignera ses identifiants dans Mes commandes.")}</p>
+      <p data-credentials class="hidden text-sm text-black/70"></p>
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/5 p-3">
         <span class="text-sm font-bold">${t("En attente de paiement")}</span>
         <output class="font-title text-lg font-bold"></output>
       </div>
       <label class="flex items-start gap-2 text-sm leading-5">
         <input name="confirmed" type="checkbox" required class="mt-1 h-4 w-4 shrink-0">
-        <span>${t("J’ai vérifié le compte destinataire et l’offre. Le paiement sera confirmé séparément.")}</span>
+        <span data-confirm-recipient></span>
       </label>
       <p role="alert" class="hidden text-sm font-bold text-red-700"></p>
       <div class="flex flex-wrap justify-end gap-2">
@@ -64,11 +64,21 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   const error = form.querySelector('[role="alert"]');
   const accountName = form.querySelector("bdi");
   let selected;
+  function updateRecipient() {
+    const guest = !email.value.trim();
+    accountName.textContent = guest ? t("Client sans compte") : selected?.name || "";
+    form.querySelector("[data-confirm-recipient]").textContent = guest
+      ? t("J’ai vérifié le numéro et l’offre. Le paiement sera confirmé séparément.")
+      : t("J’ai vérifié le compte destinataire et l’offre. Le paiement sera confirmé séparément.");
+    form.querySelector("[data-credentials]").textContent = guest
+      ? t("Après paiement, organise l’activation avec le client par WhatsApp, puis confirme-la dans Commandes.")
+      : t("Après paiement, le client renseignera ses identifiants dans Mes commandes.");
+  }
   function choose(customer) {
     selected = customer;
-    accountName.textContent = customer.name || "";
     phone.value = customer.phone || "";
-    email.value = customer.email;
+    email.value = customer.email || "";
+    updateRecipient();
     confirmed.checked = false;
     error.classList.add("hidden");
   }
@@ -78,13 +88,11 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
     if (selected?.phone) {
       email.value = "";
       selected = null;
-      accountName.textContent = "";
     }
   };
   email.oninput = () => {
-    if (selected?.id && selected.phone) phone.value = "";
+    if (selected?.id && selected.phone && email.value.trim()) phone.value = "";
     selected = null;
-    accountName.textContent = "";
   };
   offer.add(new Option(t("Choisir une offre"), ""));
   for (const [name, price] of Object.entries(creation.offers)) {
@@ -98,6 +106,7 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   };
   offer.onchange();
   form.oninput = event => {
+    if (event.target === email || event.target === phone) updateRecipient();
     if (event.target !== confirmed) confirmed.checked = false;
     error.classList.add("hidden");
   };
@@ -119,8 +128,10 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
       return;
     }
     const payload = {
-      ...(selected?.id && { customer_user_id: selected.id }),
-      phone: number, email: email.value.trim(), offer: offer.value,
+      ...(email.value.trim()
+        ? { email: email.value.trim(), ...(selected?.id && { customer_user_id: selected.id }) }
+        : { guest: true }),
+      phone: number, offer: offer.value,
       expected_amount: creation.offers[offer.value], confirmed: true,
       ...(!fieldset.disabled && { snapchat_username: username.value, snapchat_friend_added: friend.checked }),
     };
@@ -142,5 +153,5 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   document.body.append(dialog);
   opener.focus({ preventScroll: true });
   dialog.showModal();
-  (!phone.value ? phone : email.value ? offer : email).focus();
+  (!phone.value ? phone : offer).focus();
 }

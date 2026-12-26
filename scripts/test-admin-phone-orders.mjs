@@ -20,18 +20,19 @@ test("Numéros mobiles complets uniquement", () => {
   }
 });
 
-for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
-  test(`Commande par téléphone · ${lang} · recherche, création puis accès à BaridiMob`, { timeout: 35000 }, async () => {
+for (const [lang, width, guest] of [["fr", 1280], ["en", 320], ["ar", 320], ["fr", 320, true], ["ar", 320, true]]) {
+  test(`Commande par téléphone · ${lang} ${guest ? "sans compte" : "avec compte"} · recherche, création puis accès à BaridiMob`, { timeout: 35000 }, async () => {
     const context = await browser.newContext({ viewport: { width, height: 860 } });
     try {
       await context.addInitScript(value => localStorage.setItem("aura_language", value), lang);
       const phone = "+213555123456";
       const email = "client@example.test";
+      const hint = lang === "en" || (guest && lang === "fr") ? "" : email;
       const offer = "Netflix Premium 1 mois";
       const offers = { [offer]: 600, "Spotify Family 1 mois": 800, "Snapchat+ 3 mois": 2000 };
       const created = [], errors = [], searches = [];
       const order = {
-        order_id: "ORD-TEST-PHONE", assigned_email: email, customer_whatsapp: phone, status: "pending",
+        order_id: "ORD-TEST-PHONE", assigned_email: guest ? null : email, admin_phone_guest: !!guest, customer_whatsapp: phone, status: "pending",
         amount: 600, payment_status: "unpaid", can_confirm_baridimob: true, items: [{ name: offer, quantity: 1 }],
         created_at: "2026-12-14T12:00:00Z",
       };
@@ -48,7 +49,7 @@ for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
           const query = req.postDataJSON().phone;
           searches.push([req.method(), query, url.search]);
           return route.fulfill({ json: query === phone
-            ? { ...list([]), creation: { phone, email: lang === "en" ? "" : email, offers } }
+            ? { ...list([]), creation: { phone, email: hint, offers } }
             : list([{ ...order, order_id: "ORD-EXISTING", customer_whatsapp: query }]) });
         }
         if (url.pathname === "/api/admin/phone-order") {
@@ -81,13 +82,20 @@ for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
       await create.click();
       const dialog = page.locator("dialog[open]");
       const recipient = dialog.locator("[name=email]");
-      assert.equal(await recipient.inputValue(), lang === "en" ? "" : email);
+      assert.equal(await recipient.inputValue(), hint);
+      if (guest) {
+        assert.equal(await recipient.evaluate(el => el.required), false);
+        if (hint) await recipient.fill("");
+        assert.equal(await dialog.locator("[name=phone]").inputValue(), phone);
+        if (lang === "fr") await dialog.getByText("Client sans compte").waitFor();
+      }
       if (lang === "en") await recipient.fill(email);
       const select = dialog.locator("[name=offer]");
       await select.selectOption("Snapchat+ 3 mois");
       assert.ok(await dialog.locator("[name=username]").isVisible());
       await select.selectOption("Spotify Family 1 mois");
       assert.ok(await dialog.locator("[data-credentials]").isVisible());
+      if (guest && lang === "fr") assert.match(await dialog.locator("[data-credentials]").textContent(), /WhatsApp/);
       await dialog.locator("[name=confirmed]").check();
       await select.selectOption(offer);
       assert.ok(!await dialog.locator("[name=confirmed]").isChecked());
@@ -96,9 +104,10 @@ for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
       await dialog.locator("[name=confirmed]").check();
       await dialog.locator("button[type=submit]").click();
       await page.getByText(order.order_id).waitFor();
-      assert.deepEqual(created, [{ phone, email, offer, expected_amount: 600, confirmed: true }]);
+      assert.deepEqual(created, [{ phone, ...(guest ? { guest: true } : { email }), offer, expected_amount: 600, confirmed: true }]);
       await page.locator(".admin-baridimob").click();
       await page.locator("#baridimob-title").waitFor();
+      if (guest) await dialog.getByText(phone, { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       assert.deepEqual(errors, []);
     } finally { await context.close(); }

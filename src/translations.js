@@ -1,4 +1,10 @@
 const phrases = [
+  ["E-mail du compte (facultatif)","Account email (optional)","بريد الحساب (اختياري)"],
+  ["Sans compte Aura Stream, laisse ce champ vide. Le suivi se fait par WhatsApp.","For customers without an Aura Stream account, leave this blank and follow up via WhatsApp.","إذا لم يكن للعميل حساب Aura Stream، اترك هذا الحقل فارغًا وتابع الطلب عبر واتساب."],
+  ["Client sans compte","Customer without an account","عميل بدون حساب"],
+  ["J’ai vérifié le numéro et l’offre. Le paiement sera confirmé séparément.","I checked the phone number and the offer. Payment will be confirmed separately.","تحققت من رقم الهاتف والعرض. سيتم تأكيد الدفع بشكل منفصل."],
+  ["Après paiement, organise l’activation avec le client par WhatsApp, puis confirme-la dans Commandes.","After payment, coordinate activation with the customer via WhatsApp, then confirm it in Orders.","بعد الدفع، نسّق التفعيل مع العميل عبر واتساب ثم أكّده في الطلبات."],
+  ["Le service a-t-il bien été activé pour ce client sans compte ?","Has the service been activated for this customer without an account?","هل تم تفعيل الخدمة لهذا العميل الذي لا يملك حسابًا؟"],
   ["Aucun compte proposé.", "No matching account.", "لا يوجد حساب مطابق."],
   ["Suggestions indisponibles.", "Suggestions unavailable.", "الاقتراحات غير متاحة."],
   ["La commande a changé. Actualise la page et réessaie.", "The order changed. Refresh the page and try again.", "تغيّر الطلب. حدّث الصفحة وأعد المحاولة."],
