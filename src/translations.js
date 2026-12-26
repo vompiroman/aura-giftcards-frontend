@@ -1,4 +1,8 @@
 const phrases = [
+  ["Date de réception du virement","Transfer receipt date","تاريخ استلام التحويل"],
+  ["Ce virement sera compté dans les revenus du jour choisi (heure d’Alger).","The amount counts towards revenue for this date in Algeria.","يُحتسب المبلغ ضمن إيرادات هذا اليوم بتوقيت الجزائر."],
+  ["Virement reçu le {date}","Transfer received on {date}","تم استلام التحويل يوم {date}"],
+  ["Date de réception invalide ou future.","Enter a valid receipt date no later than today.","تاريخ الاستلام غير صالح أو في المستقبل."],
   ["Commandes à rattacher","Orders to link","طلبات للربط"],
   ["Vérifie le destinataire avant de donner accès aux commandes et aux profils associés. Le numéro seul ne prouve pas l’identité du client.","Check the recipient before granting access to orders and profiles. The number alone does not prove the customer’s identity.","تحقق من هوية المستلم قبل منحه حق الوصول إلى الطلبات والملفات المرتبطة بها. رقم الهاتف وحده لا يثبت هوية العميل."],
   ["Plusieurs comptes utilisent ce numéro. Rattachement bloqué.","Multiple accounts use this number. Linking is blocked.","تستخدم عدة حسابات هذا الرقم. تم إيقاف الربط."],
