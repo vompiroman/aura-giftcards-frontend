@@ -104,3 +104,103 @@ for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
     } finally { await context.close(); }
   });
 }
+
+for (const [lang, width] of [["fr", 1280], ["ar", 320]]) {
+  test(`Sélection d’un compte · ${lang} · téléphone et e-mail`, { timeout: 40000 }, async () => {
+    const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width === 320 });
+    try {
+      await context.addInitScript(value => localStorage.setItem("aura_language", value), lang);
+      const a = { name: "Amel Benali", id: "11111111-0000-4000-a000-000000000001", email: "amel@example.test", phone: "+213776123456" };
+      const b = { name: "Amine Saidi", id: "11111111-0000-4000-a000-000000000002", email: "amine@example.test", phone: "+213776987654" };
+      const empty = { orders: [], total: 0, total_pages: 1 };
+      const offers = { "Netflix Premium 1 mois": 600 };
+      const selections = [], submitted = [], errors = [];
+      let releaseSlow;
+      const slow = new Promise(resolve => { releaseSlow = resolve; });
+      await context.route("**/*", async route => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.origin !== server.origin) return route.abort();
+        if (url.pathname === "/api/admin/customer-suggestions") {
+          const { prefix } = req.postDataJSON();
+          if (req.method() !== "POST" || url.search) errors.push("query in URL");
+          if (prefix === "amel") await slow;
+          return route.fulfill({ json: { customers: prefix === "amel" ? [a] : prefix.startsWith("ami") ? [b] : [a,b] } });
+        }
+        if (url.pathname === "/api/admin/orders-by-customer") {
+          const id = req.postDataJSON().customer_user_id;
+          selections.push(id);
+          if (url.searchParams.get("search")) errors.push("contact in URL");
+          return route.fulfill({ json: id === b.id
+            ? { orders: [{ order_id: "ORD-EXISTING", assigned_email: b.email, customer_whatsapp: b.phone, status: "pending", payment_status: "unpaid", items: [], amount: 600 }], total: 1, total_pages: 1 }
+            : { ...empty, creation: { customer_user_id: id, offers } } });
+        }
+        if (url.pathname === "/api/admin/phone-order") {
+          submitted.push(req.postDataJSON());
+          return route.fulfill({ json: { order_id: "ORD-NEW", payment_status: "unpaid" } });
+        }
+        if (url.pathname === "/api/admin/all-orders") return route.fulfill({ json: empty });
+        return route.continue();
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      page.on("pageerror", e => errors.push(e.message));
+      await page.goto(server.origin + "/#admin");
+      await page.locator("#admin-orders-tab").click();
+      await page.locator("#decline-marketing").click();
+      const input = page.locator("#admin-order-search");
+      const summary = page.locator("#admin-selected-customer");
+      const item = page.locator("#admin-order-search-suggestions [role=option]");
+      await input.fill("+213776");
+      await item.nth(1).waitFor();
+      assert.ok((await item.nth(1).textContent()).includes(b.phone));
+      assert.ok(await item.nth(1).evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0));
+      if (width === 320) await item.nth(1).tap();
+      else await item.nth(1).click();
+      await page.getByText("ORD-EXISTING").waitFor();
+      assert.equal(await input.inputValue(), b.phone);
+      assert.ok((await summary.textContent()).includes(b.email));
+      assert.equal(await page.locator("#admin-new-phone-order").count(), 0);
+      const slowStarted = page.waitForRequest(req => req.url().endsWith("/customer-suggestions") && req.postDataJSON().prefix === "amel");
+      await input.fill("amel");
+      assert.equal(await summary.textContent(), "");
+      await slowStarted;
+      await input.fill("amine");
+      await item.first().getByText(b.name).waitFor();
+      releaseSlow();
+      await input.press("Escape");
+      await item.first().waitFor({ state: "hidden" });
+      await input.fill("amel@");
+      await item.first().waitFor();
+      await input.press("ArrowDown");
+      await input.press("Enter");
+      const create = page.locator("#admin-new-phone-order");
+      await create.waitFor();
+      assert.deepEqual(selections, [b.id, a.id]);
+      assert.equal(await input.inputValue(), a.email);
+      assert.ok((await summary.textContent()).includes(a.phone));
+      await create.click();
+      const dialog = page.locator("dialog[open]");
+      const phone = dialog.locator("[name=phone]");
+      const email = dialog.locator("[name=email]");
+      assert.equal(await phone.inputValue(), a.phone);
+      assert.equal(await email.inputValue(), a.email);
+      await dialog.locator("[name=offer]").selectOption("Netflix Premium 1 mois");
+      await dialog.locator("[name=confirmed]").check();
+      await email.fill("amine");
+      assert.equal(await phone.inputValue(), "");
+      assert.equal(await dialog.locator("[name=confirmed]").isChecked(), false);
+      await dialog.locator("[role=option]").first().click();
+      assert.equal(await phone.inputValue(), b.phone);
+      assert.equal(await email.inputValue(), b.email);
+      await phone.fill("0776");
+      await dialog.locator("[role=option]").first().click();
+      assert.equal(await email.inputValue(), a.email);
+      await dialog.locator("[name=confirmed]").check();
+      await dialog.locator("[type=submit]").click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(submitted, [{ customer_user_id: a.id, phone: a.phone, email: a.email, confirmed: true, offer: "Netflix Premium 1 mois", expected_amount: 600 }]);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
