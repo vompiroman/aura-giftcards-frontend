@@ -213,3 +213,49 @@ for (const [lang, width] of [["fr", 1280], ["ar", 320]]) {
     } finally { await context.close(); }
   });
 }
+
+for (const [lang, width] of [["fr", 1280], ["en", 320], ["ar", 320]]) {
+  test(`Rattachement des commandes invitées · ${lang} · contrôle du destinataire et confirmation unique`, { timeout: 40000 }, async () => {
+    const context = await browser.newContext({ viewport: { width, height: 850 } });
+    try {
+      await context.addInitScript(value => localStorage.setItem("aura_language", value), lang);
+      const match = { phone: "+213555123456", email: "client@example.test",
+        customer_user_id: "11111111-0000-4000-a000-000000000001", order_ids: ["ORD-123456", "ORD-654321"] };
+      const sent = [];
+      const errors = [];
+      await context.route("**/*", async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.origin !== server.origin) return route.abort();
+        if (url.pathname === "/api/admin/all-orders" && url.searchParams.get("matches") === "1") {
+          const guest_matches = sent.length ? [] : [match, { phone: "+213666123456", ambiguous: true }];
+          return route.fulfill({ json: { orders: [], guest_matches, total: 0, total_pages: 1 } });
+        }
+        if (url.pathname === "/api/admin/link-guest-orders") {
+          sent.push(request.postDataJSON());
+          return route.fulfill({ json: { linked: 2 } });
+        }
+        return route.continue();
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(9000);
+      page.on("pageerror", error => errors.push(error.message));
+      await page.goto(server.origin + "/#admin");
+      await page.locator("#admin-orders-tab").click();
+      const list = page.locator("#admin-orders-list");
+      const button = list.locator(".admin-link-guest");
+      await button.waitFor();
+      assert.equal(await button.count(), 1);
+      assert.equal(sent.length, 0);
+      assert.ok((await list.textContent()).includes(match.email));
+      assert.ok((await list.textContent()).includes("+213666123456"));
+      if (lang === "fr") assert.equal(await button.textContent(), "Rattacher les 2 commandes");
+      await list.locator("summary").first().click();
+      await list.getByText("ORD-123456").waitFor();
+      assert.ok(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await button.click();
+      await button.waitFor({state:"detached"});
+      assert.deepEqual(sent, [{match, confirmed:true}]);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}

@@ -502,6 +502,61 @@ export function createAdmin({
       }
     });
 
+    function showGuestMatches(list, matches, isCurrent) {
+      if (matches === null) {
+        const warning = document.createElement("p");
+        warning.textContent = t("Recherche des commandes à rattacher indisponible.");
+        list.prepend(warning);
+        return;
+      }
+      if (!Array.isArray(matches) || !matches.length) return;
+      const panel = document.createElement("section");
+      panel.className = "min-w-0 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm";
+      panel.innerHTML = `
+        <h3 class="font-title font-bold">${t("Commandes à rattacher")}</h3>
+        <p class="mt-1 text-xs leading-5">${t("Vérifie le destinataire avant de donner accès aux commandes et aux profils associés. Le numéro seul ne prouve pas l’identité du client.")}</p>`;
+      for (const match of matches) {
+        const row = document.createElement("div");
+        row.className = "mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3";
+        row.innerHTML = `<div class="min-w-0">
+          <bdi dir="ltr" class="block font-bold">${escapeHTML(match.phone)}</bdi>
+          ${match.ambiguous ? t("Plusieurs comptes utilisent ce numéro. Rattachement bloqué.") : `
+            <bdi dir="ltr" class="block break-all">${escapeHTML(match.email)}</bdi>
+            <details class="mt-1 text-xs"><summary class="cursor-pointer underline">${t("Voir les références")}</summary>
+              ${match.order_ids.map(id => `<bdi dir="ltr" class="block break-all">${escapeHTML(id)}</bdi>`).join("")}
+            </details>`}
+        </div>`;
+        panel.append(row);
+        if (match.ambiguous) continue;
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "admin-link-guest min-h-11 rounded-xl bg-graphite px-4 text-sm font-bold text-white disabled:opacity-50";
+        link.textContent = match.order_ids.length === 1 ? t("Rattacher la commande")
+          : t("Rattacher les {count} commandes", { count: formatLocalizedNumber(match.order_ids.length) });
+        link.setAttribute("aria-label", link.textContent + " · " + match.email + " · " + match.phone);
+        row.append(link);
+        link.onclick = async () => {
+          if (link.disabled || !isCurrent()) return;
+          panel.querySelectorAll("button").forEach(button => { button.disabled = true; });
+          try {
+            const result = await apiRequest("/admin/link-guest-orders", {
+              method: "POST", body: JSON.stringify({ match, confirmed: true })
+            });
+            if (result?.linked !== match.order_ids.length) throw new Error();
+            if (!isCurrent()) return;
+            showToast(t("Rattachement effectué."));
+            void loadAdminAudit();
+          } catch (error) {
+            if (!isCurrent()) return;
+            showToast(error.status === 409 ? t("La correspondance a changé. Vérifie à nouveau le destinataire.")
+              : t("Rattachement non confirmé. Vérifie la liste avant de réessayer."));
+          }
+          void loadAdminOrders();
+        };
+      }
+      list.prepend(panel);
+    }
+
     async function loadAdminOrders() {
       clearTimeout(searchTimer);
       const list = document.getElementById("admin-orders-list");
@@ -513,7 +568,7 @@ export function createAdmin({
       const customer = selectedCustomer;
       const phone = customer ? customer.phone : orderPhone(search);
       const params = new URLSearchParams({
-        page: String(adminOrdersPage),
+        page: String(adminOrdersPage), matches: "1",
         limit: "25",
         search: customer || phone ? "" : search,
         service: document.getElementById("admin-order-service")?.value || "",
@@ -584,6 +639,8 @@ export function createAdmin({
             </div>
           </article>`;
         }).join("") || '<p class="py-10 text-center text-sm text-black/60">Aucune commande ne correspond aux filtres.</p>';
+        if (customer && result.guest_matches?.length && !orders.length) list.replaceChildren();
+        showGuestMatches(list, result.guest_matches, () => load === adminOrdersLoad && revision === getAuthRevision());
         const canCreate = customer ? result.creation?.customer_user_id === customer.id : phone && result.creation?.phone === phone;
         if (canCreate && !orders.length && result.total === 0) {
           const create = document.createElement("button");
@@ -1343,6 +1400,7 @@ export function createAdmin({
         closeSuggestions();
         selectCustomer(null);
         orderSearch.value = "";
+        document.getElementById("admin-orders-list")?.replaceChildren();
         ++adminOrdersLoad;
       },
       clearRevenueReport() { adminRevenueReport = null; },
