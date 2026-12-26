@@ -1,3 +1,4 @@
+import { customerPicker } from "./admin-customer-picker.js";
 import { t } from "./i18n.js";
 
 // Require the full number before searching. Do not truncate excess digits.
@@ -16,12 +17,21 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
     <form class="grid gap-4 p-5 sm:p-7" autocomplete="off">
       <div>
         <h2 id="phone-order-title" class="font-title text-xl font-bold">${t("Nouvelle commande")}</h2>
-        <bdi dir="ltr" class="mt-1 block text-sm font-semibold text-black/70"></bdi>
+        <bdi role="status" class="mt-1 block break-words text-sm font-semibold text-black/70 empty:hidden"></bdi>
       </div>
-      <label class="grid min-w-0 gap-1 text-sm font-bold">${t("E-mail du compte")}
-        <input type="email" name="email" dir="ltr" required maxlength="254" class="min-h-11 min-w-0 rounded-xl border border-black/20 px-3 font-normal">
+      <div class="grid min-w-0 gap-1 text-sm font-bold">
+        <label for="customer-phone">${t("Téléphone du client")}</label>
+        <div class="relative min-w-0">
+          <input id="customer-phone" type="tel" name="phone" dir="ltr" required maxlength="32" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
+        </div>
+      </div>
+      <div class="grid min-w-0 gap-1 text-sm font-bold">
+        <label for="customer-email">${t("E-mail du compte")}</label>
+        <div class="relative min-w-0">
+          <input id="customer-email" type="email" name="email" dir="ltr" required maxlength="254" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
+        </div>
         <span class="text-xs font-normal leading-5 text-black/65">${t("Vérifie avec le client l’adresse du compte qui recevra la commande.")}</span>
-      </label>
+      </div>
       <label class="grid min-w-0 gap-1 text-sm font-bold">${t("Offre")}
         <select name="offer" required class="min-h-11 w-full min-w-0 text-sm font-normal"></select>
       </label>
@@ -47,13 +57,35 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
       </div>
     </form>`;
   const form = dialog.querySelector("form");
-  const { email, offer, username, friend, confirmed } = form.elements;
+  const { phone, email, offer, username, friend, confirmed } = form.elements;
   const fieldset = form.querySelector("fieldset");
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[type="button"]');
   const error = form.querySelector('[role="alert"]');
-  form.querySelector("bdi").textContent = creation.phone;
-  email.value = creation.email;
+  const accountName = form.querySelector("bdi");
+  let selected;
+  function choose(customer) {
+    selected = customer;
+    accountName.textContent = customer.name || "";
+    phone.value = customer.phone || "";
+    email.value = customer.email;
+    confirmed.checked = false;
+    error.classList.add("hidden");
+  }
+  choose(creation);
+  const pickers = [phone, email].map(input => customerPicker(input, { apiRequest, isCurrent, choose }));
+  phone.oninput = () => {
+    if (selected?.phone) {
+      email.value = "";
+      selected = null;
+      accountName.textContent = "";
+    }
+  };
+  email.oninput = () => {
+    if (selected?.id && selected.phone) phone.value = "";
+    selected = null;
+    accountName.textContent = "";
+  };
   offer.add(new Option(t("Choisir une offre"), ""));
   for (const [name, price] of Object.entries(creation.offers)) {
     offer.add(new Option(localizedSubscriptionName(name) + " · " + formatPrice(price), name));
@@ -71,13 +103,24 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   };
   cancel.onclick = () => dialog.close();
   dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {
+    pickers.forEach(close => close());
+    dialog.remove();
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (!isCurrent()) return dialog.close();
     if (submit.disabled || !confirmed.checked || !offer.value) return;
+    const number = orderPhone(phone.value);
+    if (!number) {
+      error.textContent = t("Saisis un numéro de mobile algérien complet.");
+      error.classList.remove("hidden");
+      phone.focus();
+      return;
+    }
     const payload = {
-      phone: creation.phone, email: email.value.trim(), offer: offer.value,
+      ...(selected?.id && { customer_user_id: selected.id }),
+      phone: number, email: email.value.trim(), offer: offer.value,
       expected_amount: creation.offers[offer.value], confirmed: true,
       ...(!fieldset.disabled && { snapchat_username: username.value, snapchat_friend_added: friend.checked }),
     };
@@ -99,5 +142,5 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   document.body.append(dialog);
   opener.focus({ preventScroll: true });
   dialog.showModal();
-  (email.value ? offer : email).focus();
+  (!phone.value ? phone : email.value ? offer : email).focus();
 }

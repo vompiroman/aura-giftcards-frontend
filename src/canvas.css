@@ -4,6 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+#admin-orders-panel:has(#admin-order-search[aria-expanded="true"]) #admin-phone-help {
+  visibility: hidden;
+}
+
 .admin-stock-dialog::backdrop {
   background: rgb(25 26 31 / 0.72);
   backdrop-filter: blur(6px);

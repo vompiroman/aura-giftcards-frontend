@@ -5,6 +5,7 @@ import { formatLocalizedDate, formatLocalizedNumber, getLanguage, getLocale, t }
 import { landingRoutes } from "./catalog.js";
 import { orderItemPresentation } from "./order-display.js";
 import { groupInventoryByAccount, groupedInventoryPayload } from "./inventory-groups.js";
+import { customerPicker, customerLabel } from "./admin-customer-picker.js";
 import { orderPhone, showPhoneOrderForm } from "./admin-phone-order.js";
 import { createAdminSecurity } from "./admin-security.js";
 
@@ -468,8 +469,25 @@ export function createAdmin({
     }
 
     const orderSearch = document.getElementById("admin-order-search");
-    let searchTimer;
+    const selectedSummary = document.getElementById("admin-selected-customer");
+    let searchTimer, selectedCustomer = null;
+    function selectCustomer(customer) {
+      selectedCustomer = customer;
+      selectedSummary.textContent = customer ? customerLabel(customer) : "";
+      document.getElementById("admin-phone-help").hidden = Boolean(customer);
+    }
+    const closeSuggestions = customerPicker(orderSearch, {
+      apiRequest, isCurrent: () => getCurrentUser()?.is_admin === true,
+      choose(customer) {
+        const byPhone = /^[+0-9 .()/-]+$/.test(orderSearch.value);
+        orderSearch.value = byPhone && customer.phone ? customer.phone : customer.email;
+        selectCustomer(customer);
+        adminOrdersPage = 1;
+        void loadAdminOrders();
+      }
+    });
     orderSearch?.addEventListener("input", () => {
+      selectCustomer(null);
       clearTimeout(searchTimer);
       ++adminOrdersLoad;
       const list = document.getElementById("admin-orders-list");
@@ -481,8 +499,6 @@ export function createAdmin({
       if (orderPhone(orderSearch.value) || !orderSearch.value.trim()) {
         adminOrdersPage = 1;
         searchTimer = setTimeout(loadAdminOrders, 250);
-      } else {
-        list.textContent = t("Complète le numéro ou appuie sur Filtrer pour rechercher une référence ou un e-mail.");
       }
     });
 
@@ -494,16 +510,21 @@ export function createAdmin({
       const revision = getAuthRevision();
       list.innerHTML = '<p class="py-8 text-center text-sm text-black/60"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Chargement…</p>';
       const search = orderSearch?.value.trim() || "";
-      const phone = orderPhone(search);
+      const customer = selectedCustomer;
+      const phone = customer ? customer.phone : orderPhone(search);
       const params = new URLSearchParams({
         page: String(adminOrdersPage),
         limit: "25",
-        search: phone ? "" : search,
+        search: customer || phone ? "" : search,
         service: document.getElementById("admin-order-service")?.value || "",
         status: document.getElementById("admin-order-status")?.value || ""
       });
       try {
-        const result = phone
+        const result = customer
+          ? await apiRequest(`/admin/orders-by-customer?${params}`, {
+              method: "POST", body: JSON.stringify({ customer_user_id: customer.id })
+            })
+          : phone
           ? await apiRequest(`/admin/orders-by-phone?${params}`, { method: "POST", body: JSON.stringify({ phone }) })
           : await apiRequest(`/admin/all-orders?${params}`);
         if (load !== adminOrdersLoad || revision !== getAuthRevision()) return;
@@ -563,16 +584,18 @@ export function createAdmin({
             </div>
           </article>`;
         }).join("") || '<p class="py-10 text-center text-sm text-black/60">Aucune commande ne correspond aux filtres.</p>';
-        if (phone && result.creation?.phone === phone && !orders.length && result.total === 0) {
+        const canCreate = customer ? result.creation?.customer_user_id === customer.id : phone && result.creation?.phone === phone;
+        if (canCreate && !orders.length && result.total === 0) {
           const create = document.createElement("button");
           create.id = "admin-new-phone-order";
           create.type = "button";
           create.className = "mx-auto min-h-11 max-w-full rounded-xl bg-graphite px-4 text-sm font-bold text-white hover:bg-aura";
-          create.textContent = t("Créer une commande pour {phone}", { phone: "\u2066" + phone + "\u2069" });
+          create.textContent = t("Créer une commande pour {phone}", { phone: "\u2066" + (phone || customer.email) + "\u2069" });
           create.onclick = () => showPhoneOrderForm({
-            creation: result.creation, opener: create, apiRequest, formatPrice, localizedSubscriptionName,
+            creation: customer ? { ...result.creation, ...customer } : result.creation, opener: create, apiRequest, formatPrice, localizedSubscriptionName,
             isCurrent: () => revision === getAuthRevision() && getCurrentUser()?.is_admin === true,
             onCreated(orderId) {
+              selectCustomer(null);
               orderSearch.value = orderId;
               document.getElementById("admin-order-service").value = "";
               document.getElementById("admin-order-status").value = "";
@@ -1308,7 +1331,14 @@ export function createAdmin({
       loadAdminDashboard,
       syncStockProfileRows() { if (stockProfiles) syncStockProfileRows(); },
       // The account changed or signed out: reload the dashboard next time.
-      invalidate() { adminLoaded = false; },
+      invalidate() {
+        adminLoaded = false;
+        clearTimeout(searchTimer);
+        closeSuggestions();
+        selectCustomer(null);
+        orderSearch.value = "";
+        ++adminOrdersLoad;
+      },
       clearRevenueReport() { adminRevenueReport = null; },
       resetSecurity() { adminSecurity.reset(); },
     };
