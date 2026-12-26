@@ -1,4 +1,10 @@
 const phrases = [
+  ["L’abonnement et les revenus démarrent à cette date (heure d’Alger). Un renouvellement anticipé conserve les jours restants.","The subscription and revenue start on this date (Algiers time). Early renewals keep the remaining days.","يبدأ الاشتراك ويُحتسب الإيراد من هذا التاريخ بتوقيت الجزائر. عند التجديد المبكر تُحفظ الأيام المتبقية."],
+  ["Virement et début de l’abonnement le {date}","Transfer and subscription start on {date}","استلام التحويل وبداية الاشتراك يوم {date}"],
+  ["Début de l’abonnement le {date}","Subscription starts on {date}","بداية الاشتراك يوم {date}"],
+  ["Expiration le {date}","Expires on {date}","ينتهي يوم {date}"],
+  ["Virement enregistré. Abonnement déjà expiré, aucun accès attribué.","Transfer recorded. The subscription has already expired. No access granted.","تم تسجيل التحويل. انتهى الاشتراك ولم يُمنح أي وصول."],
+  ["La période de cet abonnement est déjà terminée.","This subscription has already expired.","انتهت فترة هذا الاشتراك بالفعل."],
   ["Date de réception du virement","Transfer receipt date","تاريخ استلام التحويل"],
   ["Ce virement sera compté dans les revenus du jour choisi (heure d’Alger).","The amount counts towards revenue for this date in Algeria.","يُحتسب المبلغ ضمن إيرادات هذا اليوم بتوقيت الجزائر."],
   ["Virement reçu le {date}","Transfer received on {date}","تم استلام التحويل يوم {date}"],

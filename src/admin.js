@@ -188,6 +188,9 @@ export function createAdmin({
       if (order.status === "cancelled") {
         return { label: "Annulé", className: "bg-red-50 text-red-700", disconnect: false };
       }
+      if (order.status === "pending" && order.subscription_starts_on && Date.parse(order.expires_at) <= Date.now()) {
+        return { label: t("Expiré"), className: "bg-red-50 text-red-700", disconnect: false };
+      }
       if (order.status === "pending") {
         return { label: "Activation en attente", className: "bg-amber-50 text-amber-700", disconnect: false };
       }
@@ -400,7 +403,7 @@ export function createAdmin({
           </label>
           <label class="grid min-w-0 gap-1 text-sm font-bold">${t("Date de réception du virement")}
             <input type="date" name="received_on" dir="ltr" required value="${today}" max="${today}" aria-describedby="transfer-date-help" class="min-h-11 w-full min-w-0 rounded-xl border border-black/20 bg-white px-3 font-normal">
-            <span id="transfer-date-help" class="text-xs font-normal leading-5 text-black/65">${t("Ce virement sera compté dans les revenus du jour choisi (heure d’Alger).")}</span>
+            <span id="transfer-date-help" class="text-xs font-normal leading-5 text-black/65">${t("L’abonnement et les revenus démarrent à cette date (heure d’Alger). Un renouvellement anticipé conserve les jours restants.")}</span>
           </label>
           <label class="flex items-start gap-2 text-sm leading-5">
             <input name="verified" type="checkbox" required class="mt-1 h-4 w-4 shrink-0">
@@ -451,7 +454,8 @@ export function createAdmin({
           if (result?.payment_status !== "paid") throw new Error();
           dialog.close();
           if (revision !== getAuthRevision()) return;
-          showToast(result.fulfillment_review || result.promo_unavailable ? "Virement enregistré. Livraison à vérifier."
+          showToast(result.subscription_expired ? t("Virement enregistré. Abonnement déjà expiré, aucun accès attribué.")
+            : result.fulfillment_review || result.promo_unavailable ? "Virement enregistré. Livraison à vérifier."
             : result.waiting_for_stock ? "Virement enregistré. En attente de stock."
             : result.awaiting_manual_activation ? "Virement enregistré. Activation manuelle à faire."
             : "Payée par virement BaridiMob");
@@ -626,12 +630,14 @@ export function createAdmin({
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(order.order_id)}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${paymentClass}">${escapeHTML(order.payment_confirmation_source === "baridimob" && order.payment_status === "paid" ? t("Payée par virement BaridiMob") : adminPaymentStatusLabel(order.payment_status || "unpaid"))}</span></div>
                 ${order.payment_confirmation_source === "baridimob" && order.baridimob_received_on
-                  ? `<p class="mt-1 text-xs font-bold text-green-800">${t("Virement reçu le {date}", { date: `<time datetime="${escapeHTML(order.baridimob_received_on)}">${escapeHTML(new Intl.DateTimeFormat(getLocale(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(order.baridimob_received_on + "T00:00:00Z")))}</time>` })}</p>`
+                  ? `<p class="mt-1 text-xs font-bold text-green-800">${t(order.subscription_starts_on ? "Virement et début de l’abonnement le {date}" : "Virement reçu le {date}", { date: `<time datetime="${escapeHTML(order.baridimob_received_on)}">${escapeHTML(new Intl.DateTimeFormat(getLocale(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(order.baridimob_received_on + "T00:00:00Z")))}</time>` })}</p>`
                   : ""}
                 <p class="mt-2 truncate text-sm text-black/65">${escapeHTML(order.admin_phone_guest ? t("Client sans compte") : order.assigned_email || "Sans e-mail")}</p>
                 ${whatsapp ? `<a class="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#148A45] hover:underline" href="https://wa.me/${escapeHTML(whatsappDigits)}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>${escapeHTML(whatsapp)}</a>` : '<p class="mt-1 text-xs text-black/60">WhatsApp non renseigné</p>'}
                 <p class="mt-1 text-xs text-black/60">${items || "Aucun article"} · ${formatDateTime(order.created_at)}</p>
-                <div class="mt-2 flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${followUp.className}">${followUp.label}</span>${order.expires_at ? `<span class="text-xs text-black/60">Expiration : ${formatDateTime(order.expires_at)}</span>` : ""}</div>
+                <div class="mt-2 flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${followUp.className}">${followUp.label}</span>${order.expires_at ? `<span class="text-xs text-black/60">${order.subscription_starts_on
+                  ? escapeHTML(t("Expiration le {date}", { date: formatLocalizedDate(order.expires_at, { dateStyle: "long", timeZone: "Africa/Algiers" }) }))
+                  : "Expiration : " + formatDateTime(order.expires_at)}</span>` : ""}</div>
                 ${activationCredentials}
               </div>
               <div class="flex flex-wrap items-center gap-3">
