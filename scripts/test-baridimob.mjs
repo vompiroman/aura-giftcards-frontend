@@ -23,14 +23,15 @@ for (const [lang, label] of [["fr", "Payée par virement BaridiMob"], ["ar", "م
       await context.route("**/*", async route => {
         const url = new URL(route.request().url());
         if (url.origin !== server.origin) return route.abort();
+        if (url.pathname === "/api/my-orders") return route.fulfill({ json: {orders: [{ ...order, items: [{name: "Netflix Premium 1 mois"}] }]} });
         if (url.pathname === "/api/admin/all-orders") {
-          const paid = { ...order, order_id: "ORD-CARD-PAID", payment_status: "paid", payment_confirmation_source: "slickpay_api", can_confirm_baridimob: false };
+          const paid = { ...order, subscription_starts_on: null, baridimob_received_on: null, expires_at: null, order_id: "ORD-CARD-PAID", payment_status: "paid", payment_confirmation_source: "slickpay_api", can_confirm_baridimob: false };
           return route.fulfill({ json: { orders: [order, paid], total: 2, total_pages: 1 } });
         }
         if (url.pathname === "/api/admin/confirm-baridimob") {
           calls.push(route.request().postDataJSON());
           if (calls.length === 1) return route.fulfill({ status: 409, json: { error: "Cette référence de virement a déjà été utilisée." } });
-          Object.assign(order, { baridimob_received_on: calls.at(-1).received_on, payment_status: "paid", payment_confirmation_source: "baridimob", can_confirm_baridimob: false });
+          Object.assign(order, { subscription_starts_on: calls.at(-1).received_on, expires_at: "2025-02-27T23:00:00Z", baridimob_received_on: calls.at(-1).received_on, payment_status: "paid", payment_confirmation_source: "baridimob", can_confirm_baridimob: false });
           return route.fulfill({ json: { payment_status: "paid", awaiting_manual_activation: true } });
         }
         return route.continue();
@@ -82,6 +83,17 @@ for (const [lang, label] of [["fr", "Payée par virement BaridiMob"], ["ar", "م
       assert.equal(await open.count(), 0);
       assert.equal(calls.length, 2);
       assert.deepEqual(calls[1], { order_id: order.order_id, amount: 600, verified: true, received_on: "2025-01-31", reference: "REF-45678" });
+      if (lang === "fr") {
+        assert.match(await date.locator("..").textContent(), /début de l’abonnement/);
+        await page.locator("#admin-orders-list").getByText("Expiration le 28 février 2025").waitFor();
+      }
+      await page.goto(server.origin + "/#order");
+      const start = page.locator("[data-subscription-start]");
+      await start.waitFor();
+      if (lang === "fr") {
+        assert.match(await start.textContent(), /31 janvier 2025/);
+        await page.locator("#my-orders-content").getByText("Expiration le 28 février 2025").waitFor();
+      }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

@@ -955,7 +955,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
             ? formatLocalizedDate(order.created_at, { dateStyle: "medium", timeStyle: "short" })
             : "";
           const expiration = hasValidExpiration
-            ? formatLocalizedDate(expirationDate, { dateStyle: "long" })
+            ? formatLocalizedDate(expirationDate, { dateStyle: "long", ...(order.subscription_starts_on && { timeZone: "Africa/Algiers" }) })
             : t("Définie après l’activation");
           const canGetNetflixCode = hasNetflix && assignedAccounts.length > 0 && !waitingForStock &&
             !["completed", "cancelled"].includes(order.status) && order.payment_status === "paid" && !isExpired;
@@ -1017,7 +1017,10 @@ marketingConsentBanner.addEventListener("keydown", event => {
                   <div class="flex flex-wrap items-center gap-2"><p class="text-xs font-bold uppercase tracking-[0.12em] text-aura">${orderId}</p>${isCurrentOrder ? `<span class="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase text-aura">${t("Cette commande")}</span>` : ""}</div>
                   <h2 class="mt-2 font-title text-lg font-bold">${itemNames || "Commande Aura Stream"}</h2>
                   <p class="mt-2 text-xs text-black/60">${escapeHTML(date)}</p>
-                  <p class="mt-2 text-sm font-semibold ${isExpired ? "text-red-700" : "text-black/65"}"><i class="fa-regular fa-calendar mr-2" aria-hidden="true"></i>Expiration : ${escapeHTML(expiration)}</p>
+                  ${order.subscription_starts_on ? `<p class="mt-2 text-sm font-semibold text-black/65" data-subscription-start>${escapeHTML(t("Début de l’abonnement le {date}", {
+                    date: formatLocalizedDate(order.subscription_starts_on + "T00:00:00Z", { dateStyle: "long", timeZone: "UTC" })
+                  }))}</p>` : ""}
+                  <p class="mt-2 text-sm font-semibold ${isExpired ? "text-red-700" : "text-black/65"}"><i class="fa-regular fa-calendar mr-2" aria-hidden="true"></i>${order.subscription_starts_on ? escapeHTML(t("Expiration le {date}", { date: expiration })) : "Expiration : " + escapeHTML(expiration)}</p>
                 </div>
                 <div class="flex items-center gap-3 sm:flex-col sm:items-end">
                   ${order.payment_status === "paid" ? `<span class="rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">${t("Paiement confirmé")}</span>` : ""}
