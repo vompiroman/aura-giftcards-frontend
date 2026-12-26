@@ -56,9 +56,8 @@ export function createAdmin({
       }).format(date).replace(".", "");
     }
 
-    function localDateInputValue(date = new Date()) {
-      const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
-      return localDate.toISOString().slice(0, 10);
+    function algiersDateInputValue(date = new Date()) {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Algiers" }).format(date);
     }
 
     function initializeAdminRevenueRange() {
@@ -67,10 +66,10 @@ export function createAdmin({
       if (!startInput || !endInput) return;
       const today = new Date();
       const firstDay = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000);
-      const maximum = localDateInputValue(today);
+      const maximum = algiersDateInputValue(today);
       startInput.max = maximum;
       endInput.max = maximum;
-      if (!startInput.value) startInput.value = localDateInputValue(firstDay);
+      if (!startInput.value) startInput.value = algiersDateInputValue(firstDay);
       if (!endInput.value) endInput.value = maximum;
     }
 
@@ -384,6 +383,7 @@ export function createAdmin({
       const dialog = document.createElement("dialog");
       dialog.className = "admin-stock-dialog m-auto w-[min(94vw,470px)] rounded-3xl border border-black/10 bg-white p-0 text-graphite shadow-2xl";
       dialog.setAttribute("aria-labelledby", "baridimob-title");
+      const today = algiersDateInputValue();
       dialog.innerHTML = `
         <form class="grid gap-4 p-5 sm:p-7" autocomplete="off">
           <h2 id="baridimob-title" class="font-title text-xl font-bold">${t("Virement BaridiMob")}</h2>
@@ -397,6 +397,10 @@ export function createAdmin({
           </label>
           <label class="grid gap-1 text-sm font-bold">${t("Montant reçu (DA)")}
             <input name="amount" dir="ltr" required inputmode="decimal" maxlength="14" class="min-h-11 min-w-0 rounded-xl border border-black/20 px-3 font-normal">
+          </label>
+          <label class="grid min-w-0 gap-1 text-sm font-bold">${t("Date de réception du virement")}
+            <input type="date" name="received_on" dir="ltr" required value="${today}" max="${today}" aria-describedby="transfer-date-help" class="min-h-11 w-full min-w-0 rounded-xl border border-black/20 bg-white px-3 font-normal">
+            <span id="transfer-date-help" class="text-xs font-normal leading-5 text-black/65">${t("Ce virement sera compté dans les revenus du jour choisi (heure d’Alger).")}</span>
           </label>
           <label class="flex items-start gap-2 text-sm leading-5">
             <input name="verified" type="checkbox" required class="mt-1 h-4 w-4 shrink-0">
@@ -436,12 +440,13 @@ export function createAdmin({
           warn("Le montant reçu doit correspondre au total de la commande.");
           return form.elements.amount.focus();
         }
+        const received_on = form.elements.received_on.value;
         const verified = form.elements.verified.checked;
         if (!verified) return;
         for (const control of form.elements) control.disabled = true;
         try {
           const result = await apiRequest("/admin/confirm-baridimob", {
-            method: "POST", body: JSON.stringify({ order_id: order.order_id, amount, reference, verified })
+            method: "POST", body: JSON.stringify({ order_id: order.order_id, amount, reference, received_on, verified })
           });
           if (result?.payment_status !== "paid") throw new Error();
           dialog.close();
@@ -620,6 +625,9 @@ export function createAdmin({
             <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(order.order_id)}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${paymentClass}">${escapeHTML(order.payment_confirmation_source === "baridimob" && order.payment_status === "paid" ? t("Payée par virement BaridiMob") : adminPaymentStatusLabel(order.payment_status || "unpaid"))}</span></div>
+                ${order.payment_confirmation_source === "baridimob" && order.baridimob_received_on
+                  ? `<p class="mt-1 text-xs font-bold text-green-800">${t("Virement reçu le {date}", { date: `<time datetime="${escapeHTML(order.baridimob_received_on)}">${escapeHTML(new Intl.DateTimeFormat(getLocale(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(order.baridimob_received_on + "T00:00:00Z")))}</time>` })}</p>`
+                  : ""}
                 <p class="mt-2 truncate text-sm text-black/65">${escapeHTML(order.admin_phone_guest ? t("Client sans compte") : order.assigned_email || "Sans e-mail")}</p>
                 ${whatsapp ? `<a class="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#148A45] hover:underline" href="https://wa.me/${escapeHTML(whatsappDigits)}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>${escapeHTML(whatsapp)}</a>` : '<p class="mt-1 text-xs text-black/60">WhatsApp non renseigné</p>'}
                 <p class="mt-1 text-xs text-black/60">${items || "Aucun article"} · ${formatDateTime(order.created_at)}</p>
