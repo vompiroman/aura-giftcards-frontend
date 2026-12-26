@@ -389,7 +389,7 @@ export function createAdmin({
           <h2 id="baridimob-title" class="font-title text-xl font-bold">${t("Virement BaridiMob")}</h2>
           <div class="rounded-xl bg-black/5 p-3">
             <p class="break-all text-xs" dir="ltr">${escapeHTML(order.order_id)}</p>
-            <p class="mt-1 break-all text-sm">${escapeHTML(order.assigned_email || "")}</p>
+            <p class="mt-1 break-all text-sm"><bdi dir="ltr">${escapeHTML(order.assigned_email || order.customer_whatsapp || "")}</bdi></p>
             <p class="mt-2 font-title text-xl font-bold">${escapeHTML(formatPrice(Number(order.amount)))}</p>
           </div>
           <label class="grid gap-1 text-sm font-bold">${t("Référence du virement")}
@@ -565,7 +565,7 @@ export function createAdmin({
             <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2"><strong class="font-title text-sm">${escapeHTML(order.order_id)}</strong><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${paymentClass}">${escapeHTML(order.payment_confirmation_source === "baridimob" && order.payment_status === "paid" ? t("Payée par virement BaridiMob") : adminPaymentStatusLabel(order.payment_status || "unpaid"))}</span></div>
-                <p class="mt-2 truncate text-sm text-black/65">${escapeHTML(order.assigned_email || "Sans e-mail")}</p>
+                <p class="mt-2 truncate text-sm text-black/65">${escapeHTML(order.admin_phone_guest ? t("Client sans compte") : order.assigned_email || "Sans e-mail")}</p>
                 ${whatsapp ? `<a class="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#148A45] hover:underline" href="https://wa.me/${escapeHTML(whatsappDigits)}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>${escapeHTML(whatsapp)}</a>` : '<p class="mt-1 text-xs text-black/60">WhatsApp non renseigné</p>'}
                 <p class="mt-1 text-xs text-black/60">${items || "Aucun article"} · ${formatDateTime(order.created_at)}</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${followUp.className}">${followUp.label}</span>${order.expires_at ? `<span class="text-xs text-black/60">Expiration : ${formatDateTime(order.expires_at)}</span>` : ""}</div>
@@ -616,6 +616,12 @@ export function createAdmin({
         list.querySelectorAll(".admin-order-status-select").forEach(select => {
           select.addEventListener("change", async () => {
             const target = orders.find(order => order.order_id === select.dataset.orderId);
+            const guestActivation = target?.admin_phone_guest && select.value === "active"
+              && target.items?.some(item => /^(Spotify|Crunchyroll)\b/i.test(item?.name || ""));
+            if (guestActivation && !window.confirm(t("Le service a-t-il bien été activé pour ce client sans compte ?"))) {
+              select.value = target.status;
+              return;
+            }
             if (target?.partner_wallet_paid && select.value === "cancelled" && !window.confirm(t("Annuler cette commande et rembourser le portefeuille ?"))) {
               select.value = target.status;
               return;
@@ -629,7 +635,7 @@ export function createAdmin({
             try {
               const result = await apiRequest("/admin/update-order-status", {
                 method: "POST",
-                body: JSON.stringify({ order_id: select.dataset.orderId, status: select.value })
+                body: JSON.stringify({ order_id: select.dataset.orderId, status: select.value, ...(guestActivation && { guest_activation_confirmed: true }) })
               });
               const cleanupProfiles = Number(result?.cleanup_profiles || 0);
               showToast(result?.wallet_refunded
@@ -932,7 +938,7 @@ export function createAdmin({
         select.innerHTML = orders.map(order => {
           const items = Array.isArray(order.items) ? order.items : [];
           const summary = items.map(item => `${item.name || item.service || "Netflix"} x${Number(item.quantity || 1)}`).join(", ");
-          return `<option value="${escapeHTML(order.order_id)}">${escapeHTML(order.order_id)} · ${escapeHTML(order.assigned_email || "")} · ${escapeHTML(summary)}</option>`;
+          return `<option value="${escapeHTML(order.order_id)}">${escapeHTML(order.order_id)} · ${escapeHTML(order.assigned_email || order.customer_whatsapp || "")} · ${escapeHTML(summary)}</option>`;
         }).join("");
         if (orders.length === 0) {
           select.innerHTML = `<option value="">${escapeHTML(t("Aucune commande Netflix payée n’attend actuellement ce profil."))}</option>`;
