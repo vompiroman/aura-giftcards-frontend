@@ -967,6 +967,7 @@ const phrases = [
   ["Téléphone du client", "Customer phone", "هاتف العميل"],
   ["Saisis un numéro de mobile algérien complet.", "Enter a complete Algerian mobile number.", "أدخل رقم هاتف محمول جزائري كاملاً."],
   ["Le compte a changé. Sélectionne à nouveau le client.", "The account has changed. Select the customer again.", "تغيّر الحساب. اختر العميل من جديد."],
+  ["Plusieurs comptes correspondent à ce numéro. Vérifie l’e-mail du client ou laisse le champ vide pour une commande sans compte.", "Several accounts match this number. Verify the customer’s email or leave the field blank for a guest order.", "هناك عدة حسابات مرتبطة بهذا الرقم. تحقّق من البريد الإلكتروني للزبون أو اترك الحقل فارغًا لإنشاء طلب بدون حساب."],
   ["Créer une commande pour {phone}", "Create an order for {phone}", "إنشاء طلب للرقم {phone}"],
   ["Commande créée par téléphone", "Order created by phone", "تم إنشاء الطلب عبر الهاتف"],
   ["Nouvelle commande", "New order", "طلب جديد"],

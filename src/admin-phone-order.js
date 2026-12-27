@@ -20,15 +20,15 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
         <bdi role="status" class="mt-1 block break-words text-sm font-semibold text-black/70 empty:hidden"></bdi>
       </div>
       <div class="grid min-w-0 gap-1 text-sm font-bold">
-        <label for="customer-phone">${t("Téléphone du client")}</label>
+        <label for="admin-order-customer-phone">${t("Téléphone du client")}</label>
         <div class="relative min-w-0">
-          <input id="customer-phone" type="tel" name="phone" dir="ltr" required maxlength="32" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
+          <input id="admin-order-customer-phone" type="tel" name="phone" dir="ltr" required maxlength="32" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
         </div>
       </div>
       <div class="grid min-w-0 gap-1 text-sm font-bold">
-        <label for="customer-email">${t("E-mail du compte (facultatif)")}</label>
+        <label for="admin-order-customer-email">${t("E-mail du compte (facultatif)")}</label>
         <div class="relative min-w-0">
-          <input id="customer-email" type="email" name="email" dir="ltr" aria-describedby="email-help" maxlength="254" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
+          <input id="admin-order-customer-email" type="email" name="email" dir="ltr" aria-describedby="email-help" maxlength="254" class="w-full min-h-11 rounded-xl border border-black/20 px-3 font-normal">
         </div>
         <span id="email-help" class="text-xs font-normal leading-5 text-black/65">${t("Sans compte Aura Stream, laisse ce champ vide. Le suivi se fait par WhatsApp.")}</span>
       </div>
@@ -66,7 +66,9 @@ export function showPhoneOrderForm({ creation, opener, apiRequest, formatPrice, 
   let selected;
   function updateRecipient() {
     const guest = !email.value.trim();
-    accountName.textContent = guest ? t("Client sans compte") : selected?.name || "";
+    const shared = creation.multiple_accounts && orderPhone(phone.value) === creation.phone;
+    accountName.textContent = guest && shared ? t("Plusieurs comptes correspondent à ce numéro. Vérifie l’e-mail du client ou laisse le champ vide pour une commande sans compte.")
+      : guest ? t("Client sans compte") : selected?.name || "";
     form.querySelector("[data-confirm-recipient]").textContent = guest
       ? t("J’ai vérifié le numéro et l’offre. Le paiement sera confirmé séparément.")
       : t("J’ai vérifié le compte destinataire et l’offre. Le paiement sera confirmé séparément.");

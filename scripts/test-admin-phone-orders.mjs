@@ -50,7 +50,8 @@ for (const [lang, width, guest] of [["fr", 1280], ["en", 320], ["ar", 320], ["fr
           searches.push([req.method(), query, url.search]);
           return route.fulfill({ json: query === phone
             ? { ...list([]), creation: { phone, email: hint, offers } }
-            : list([{ ...order, order_id: "ORD-EXISTING", customer_whatsapp: query }]) });
+            : { ...list([{ ...order, order_id: "ORD-EXISTING", customer_whatsapp: query }]),
+                creation: { phone: query, email: "", multiple_accounts: true, offers } } });
         }
         if (url.pathname === "/api/admin/phone-order") {
           created.push(req.postDataJSON());
@@ -69,8 +70,13 @@ for (const [lang, width, guest] of [["fr", 1280], ["en", 320], ["ar", 320], ["fr
       await search.fill("06 55 12 34 56");
       await page.getByText("ORD-EXISTING").waitFor();
       const create = page.locator("#admin-new-phone-order");
-      assert.equal(await create.count(), 0);
+      await create.click();
+      assert.equal(await page.locator("#admin-order-customer-phone").inputValue(), "+213655123456");
+      assert.equal(await page.locator("#admin-order-customer-email").inputValue(), "");
+      if (lang === "fr") await page.getByText(/Plusieurs comptes correspondent/).waitFor();
+      await page.keyboard.press("Escape");
       await search.fill("05 55");
+      assert.equal(await create.count(), 0);
       assert.equal(await page.locator(".admin-baridimob").count(), 0);
       await search.fill("05 55 12 34 56");
       await create.waitFor();
@@ -141,7 +147,7 @@ for (const [lang, width] of [["fr", 1280], ["ar", 320]]) {
           selections.push(id);
           if (url.searchParams.get("search")) errors.push("contact in URL");
           return route.fulfill({ json: id === b.id
-            ? { orders: [{ order_id: "ORD-EXISTING", assigned_email: b.email, customer_whatsapp: b.phone, status: "pending", payment_status: "unpaid", items: [], amount: 600 }], total: 1, total_pages: 1 }
+            ? { orders: [{ order_id: "ORD-EXISTING", assigned_email: b.email, customer_whatsapp: b.phone, status: "pending", payment_status: "unpaid", items: [], amount: 600 }], total: 1, total_pages: 1, creation: { customer_user_id: id, offers } }
             : { ...empty, creation: { customer_user_id: id, offers } } });
         }
         if (url.pathname === "/api/admin/phone-order") {
@@ -169,7 +175,11 @@ for (const [lang, width] of [["fr", 1280], ["ar", 320]]) {
       await page.getByText("ORD-EXISTING").waitFor();
       assert.equal(await input.inputValue(), b.phone);
       assert.ok((await summary.textContent()).includes(b.email));
-      assert.equal(await page.locator("#admin-new-phone-order").count(), 0);
+      await page.locator("#admin-new-phone-order").click();
+      assert.equal(await page.locator("#admin-order-customer-email").inputValue(), b.email);
+      assert.equal(await page.locator("#admin-order-customer-phone").inputValue(), b.phone);
+      await page.keyboard.press("Escape");
+      assert.deepEqual(submitted, []);
       const slowStarted = page.waitForRequest(req => req.url().endsWith("/customer-suggestions") && req.postDataJSON().prefix === "amel");
       await input.fill("amel");
       assert.equal(await summary.textContent(), "");
