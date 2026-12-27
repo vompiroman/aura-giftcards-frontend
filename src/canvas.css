@@ -13,6 +13,13 @@
   backdrop-filter: blur(6px);
 }
 
+/* Customer reviews: every star up to the chosen one is filled. */
+.review-stars label { position: relative; display: grid; width: 48px; height: 48px; place-items: center; border-radius: 12px; color: rgb(25 26 31 / .3); font-size: 2rem; line-height: 1; cursor: pointer; }
+.review-stars label:has(input:checked), .review-stars label:has(~ label input:checked) { color: #B45309; }
+.review-stars label:has(input:focus-visible) { outline: 2px solid #C32D40; outline-offset: -2px; }
+.review-rating { color: #B45309; font-size: 1.125rem; letter-spacing: .08em; line-height: 1; }
+.review-rating-empty { color: rgb(25 26 31 / .25); }
+
 html { scroll-behavior: smooth; }
 body { background: #F6F2EC; color: #23242A; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
