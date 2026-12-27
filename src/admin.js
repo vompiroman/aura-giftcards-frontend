@@ -8,6 +8,7 @@ import { groupInventoryByAccount, groupedInventoryPayload } from "./inventory-gr
 import { customerPicker, customerLabel } from "./admin-customer-picker.js";
 import { orderPhone, showPhoneOrderForm } from "./admin-phone-order.js";
 import { createAdminSecurity } from "./admin-security.js";
+import { createAdminReviews } from "./admin-reviews.js";
 
 export function createAdmin({
   API_BASE, apiRequest, escapeHTML, formatDateTime, formatPrice, getAuthRevision, getCurrentUser,
@@ -24,6 +25,9 @@ export function createAdmin({
     let adminInventoryRequest = 0;
     let adminStockFilter = "all";
     const expandedStockAccounts = new Set();
+    const adminReviews = createAdminReviews({
+      apiRequest, escapeHTML, formatDateTime, getCurrentUser, showToast, onChanged: () => void loadAdminAudit(),
+    });
     const adminSecurity = createAdminSecurity({ api: apiRequest, t, onVerified: () => void loadAdminDashboard() });
 
     function setAdminFeedback(message = "", isError = true) {
@@ -236,6 +240,7 @@ export function createAdmin({
       if (name === "orders") loadAdminOrders();
       if (name === "stock") loadAdminInventory();
       if (name === "promos") loadAdminPromos();
+      if (name === "reviews") void adminReviews.load();
       if (name === "activity") loadAdminAudit();
       if (name === "partners") void getPartnerUI()?.loadAdmin();
     }
@@ -1130,6 +1135,7 @@ export function createAdmin({
         admin_promo_create: "Création d’un code promo",
         admin_promo_update: "Modification d’un code promo",
         admin_promo_deactivate: "Désactivation d’un code promo",
+        admin_review_moderation: "Validation d’un avis client",
       };
       return t(labels[action] || "Action administrative");
     }
@@ -1141,6 +1147,7 @@ export function createAdmin({
         order: "Commande",
         inventory: "Stock",
         promo_code: "Code promo",
+        review: "Avis client",
       };
       return t(labels[targetType] || "Système");
     }
@@ -1174,6 +1181,7 @@ export function createAdmin({
         loadAdminOrders(),
         loadAdminInventory(),
         loadAdminPromos(),
+        adminReviews.load(),
         loadAdminAudit()
       ]);
       if (results.some(result => result.status === "rejected")) {

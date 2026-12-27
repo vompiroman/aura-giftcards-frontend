@@ -46,6 +46,9 @@ const fixtures = {
   "/api/admin/partner-applications": { applications: [] },
   "/api/admin/partner/support": { tickets: [] },
   "/api/admin/promo-codes": { promo_codes: [] },
+  "/api/admin/reviews": { reviews: [] },
+  "/api/reviews": { reviews: [] },
+  "/api/reviews/eligibility": { can_review: false },
   "/api/my-orders": { orders: [order] },
   "/api/update-profile": { user },
 };

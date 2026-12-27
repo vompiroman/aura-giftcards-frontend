@@ -5,6 +5,7 @@ import { createPartnerUI, partnerAnswers, partnerReduction, partnerSavings, tier
 import { formatAlgerianPhoneInput, normalizeAlgerianPhone } from "./phone.js";
 import { orderItemPresentation, prioritizeOrder } from "./order-display.js";
 import { bindFieldValidation } from "./form-validation.js";
+import { createReviews, isDeliveredOrder } from "./reviews.js";
 import {
   allowedCartPrices, contentRoutes, landingRoutes, localizedPath, productSchema,
   seoAlternates, seoRoutes, siteOrigin, splitLocalizedPath,
@@ -877,6 +878,8 @@ marketingConsentBanner.addEventListener("keydown", event => {
       if (event.target === netflixConnectionGuide) closeNetflixConnectionGuide();
     });
 
+    const reviews = createReviews({ apiRequest, escapeHTML, getAuthRevision: () => authRevision, showToast });
+
     async function loadMyOrders() {
       const container = document.getElementById("my-orders-content");
       if (!container) return;
@@ -915,6 +918,7 @@ marketingConsentBanner.addEventListener("keydown", event => {
         }
 
         loadedOrders = orders;
+        const reviewableOrder = orders.find(isDeliveredOrder);
         container.innerHTML = `<div class="grid gap-5">${orders.map((order, orderIndex) => {
           const expirationDate = order.expires_at ? new Date(order.expires_at) : null;
           const hasValidExpiration = expirationDate && !Number.isNaN(expirationDate.getTime());
@@ -1036,12 +1040,18 @@ marketingConsentBanner.addEventListener("keydown", event => {
                 ${netflixGuideButton}
                 ${netflixCodeButtons}
                 ${canRenew ? `<button type="button" class="renew-order min-h-11 rounded-xl border border-aura px-5 font-title text-sm font-bold text-aura transition hover:bg-aura hover:text-white" data-order-index="${orderIndex}"><i class="fa-solid fa-rotate mr-2" aria-hidden="true"></i>${t("Renouveler avec la remise fidélité")} −${formatLocalizedNumber(renewalOffer.discount_percent)} %</button>` : ""}
+                ${order === reviewableOrder ? `<button type="button" class="leave-review hidden min-h-11 rounded-xl border border-black/15 px-5 font-title text-sm font-bold transition hover:border-black/35">${t("Laisser un avis")}</button>` : ""}
               </div>
             </article>`;
         }).join("")}</div>`;
         container.querySelectorAll(".renew-order").forEach(button => {
-          button.addEventListener("click", () => renewOrder(Number(button.dataset.orderIndex)));
+          const orderIndex = Number(button.dataset.orderIndex);
+          button.addEventListener("click", () => reviews.beforeRenewal(orders[orderIndex], () => renewOrder(orderIndex)));
         });
+        if (reviewableOrder) {
+          container.querySelector(".leave-review").addEventListener("click", () => reviews.open(String(reviewableOrder.order_id)));
+          void reviews.refresh();
+        }
         container.querySelectorAll(".get-netflix-code").forEach(button => {
           button.addEventListener("click", () => requestNetflixCode(button));
         });
