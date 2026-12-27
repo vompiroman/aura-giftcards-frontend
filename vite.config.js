@@ -14,6 +14,10 @@ export default defineConfig({
   build: {
     target: "es2020",
     sourcemap: false,
+    // The security policy refuses fonts inlined in the stylesheet.
+    assetsInlineLimit: 0,
+    // Tailwind already minifies it.
+    cssMinify: false,
   },
   server: {
     proxy: apiProxy,

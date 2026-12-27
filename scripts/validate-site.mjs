@@ -5,7 +5,7 @@ import { translateForLanguage } from "../src/i18n.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-const [html, mainApp, adminApp, styles, session, catalog, vercel, robots, sitemap, distHtml, distCss] = await Promise.all([
+const [html, mainApp, adminApp, styles, session, catalog, vercel, robots, sitemap, distHtml] = await Promise.all([
   read("../index.html"),
   read("../src/canvas.js"),
   read("../src/admin.js"),
@@ -16,7 +16,6 @@ const [html, mainApp, adminApp, styles, session, catalog, vercel, robots, sitema
   read("../public/robots.txt"),
   read("../dist/sitemap.xml"),
   read("../dist/index.html"),
-  read("../dist/canvas.css"),
 ]);
 
 // The application source: the main module and the admin chunk it loads on demand.
@@ -250,7 +249,9 @@ for (const destination of [
 if (!/<script\b[^>]*type="module"[^>]*src="\/assets\//.test(distHtml)) {
   throw new Error("Bundle Vite absent de dist/index.html");
 }
-if (!distHtml.includes('href="/canvas.css"') || distCss.length < 10_000) {
+const stylesheet = distHtml.match(/<link\b[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"/)?.[1];
+const distCss = stylesheet ? await read("../dist" + stylesheet) : "";
+if (distCss.length < 10_000) {
   throw new Error("CSS Tailwind compilé absent ou incomplet");
 }
 if (!distCss.includes(".revenue-chart-scroll") || !distCss.includes(".revenue-chart-inner")) {

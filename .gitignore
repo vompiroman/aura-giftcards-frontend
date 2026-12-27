@@ -3,7 +3,7 @@ dist/
 .vercel/
 .vite/
 *.log
-public/canvas.css
+src/canvas.build.css
 
 # Local environment configuration may contain private credentials.
 **/.env
