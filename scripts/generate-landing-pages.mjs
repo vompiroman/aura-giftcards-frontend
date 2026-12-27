@@ -65,6 +65,23 @@ function localizeVisibleText(body, view, language) {
   });
 }
 
+// Vite adds the stylesheet at the end of the head. Nothing is displayed before
+// it, so it goes ahead of the fonts and the script that share the connection.
+function requestStylesheetFirst(head) {
+  const stylesheet = find(head, node => get(node, "rel") === "stylesheet");
+  dom.detachNode(stylesheet);
+  dom.insertBefore(head, stylesheet, find(head, node => get(node, "rel") === "preload" || get(node, "src")));
+}
+
+// Arabic pages use their own typeface: request it with the page, in place of
+// the Latin fonts of index.html, so that the text does not move when it loads.
+function preloadArabicFonts(head) {
+  for (const link of head.childNodes.filter(node => get(node, "rel") === "preload")) dom.detachNode(link);
+  for (const weight of [400, 700, 800]) {
+    add(head, "link", { rel: "preload", href: `/fonts/tajawal-v12-arabic-${weight}.woff2`, as: "font", type: "font/woff2", crossorigin: "" });
+  }
+}
+
 for (const { view, page, language, hasAlternates } of pages) {
   const path = localizedPath(page.path, language);
   const url = siteOrigin + path;
@@ -76,6 +93,8 @@ for (const { view, page, language, hasAlternates } of pages) {
   set(html, "lang", language);
   set(html, "dir", language === "ar" ? "rtl" : "ltr");
   set(html, "data-seo-document", "");
+  requestStylesheetFirst(head);
+  if (language === "ar") preloadArabicFonts(head);
   const title = find(head, n => n.tagName === "title");
   title.childNodes[0].value = translate(page.title);
   set(find(head, n => get(n, "rel") === "canonical"), "href", url);

@@ -51,7 +51,8 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("release", type=Path)
     source = parser.parse_args().release
-    output = ROOT / "public" / "aura-icons"
+    # Vite names the fonts after their content, so browsers can keep them.
+    output = ROOT / "src" / "aura-icons"
     output.mkdir(exist_ok=True)
     mapping = {
         icon: int(code, 16)
@@ -63,7 +64,7 @@ def main():
             used[family].add(icon)
 
     css = [
-        "/* Font Awesome Free 6.7.2 subset. See LICENSE.txt in this directory. */",
+        "/* Font Awesome Free 6.7.2 subset. See public/aura-icons/LICENSE.txt. */",
         ".fa-solid, .fa-regular, .fa-brands { display: inline-block; font-style: normal; font-variant: normal; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; }",
         ".fa-solid::before, .fa-regular::before, .fa-brands::before { content: var(--aura-icon); }",
         ".fa-spin { animation: aura-icon-spin 2s linear infinite; }",
@@ -74,13 +75,13 @@ def main():
         filename = f"aura-icons-{family}.woff2"
         font_name = f"Aura Stream Icons {family.title()}"
         build_font(source / "webfonts" / name, output / filename, family, {mapping[icon] for icon in used[family]})
-        css.append(f'@font-face {{ font-family: "{font_name}"; src: url("/aura-icons/{filename}") format("woff2"); font-weight: {weight}; font-display: block; }}')
+        css.append(f'@font-face {{ font-family: "{font_name}"; src: url("/src/aura-icons/{filename}") format("woff2"); font-weight: {weight}; font-display: block; }}')
         css.append(f'.fa-{family} {{ font-family: "{font_name}"; font-weight: {weight}; }}')
 
     for icon in sorted(set().union(*used.values())):
         css.append(f'.{icon} {{ --aura-icon: "\\{mapping[icon]:x}"; }}')
     (output / "icons.css").write_text("\n".join(css) + "\n", encoding="utf-8")
-    copyfile(source / "LICENSE.txt", output / "LICENSE.txt")
+    copyfile(source / "LICENSE.txt", ROOT / "public" / "aura-icons" / "LICENSE.txt")
 
 
 if __name__ == "__main__":

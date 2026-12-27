@@ -1,4 +1,4 @@
-@import "../public/aura-icons/icons.css";
+@import "./aura-icons/icons.css";
 
 @tailwind base;
 @tailwind components;
