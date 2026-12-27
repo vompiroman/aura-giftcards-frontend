@@ -656,11 +656,11 @@ export function createAdmin({
         if (customer && result.guest_matches?.length && !orders.length) list.replaceChildren();
         showGuestMatches(list, result.guest_matches, () => load === adminOrdersLoad && revision === getAuthRevision());
         const canCreate = customer ? result.creation?.customer_user_id === customer.id : phone && result.creation?.phone === phone;
-        if (canCreate && !orders.length && result.total === 0) {
+        if (canCreate) {
           const create = document.createElement("button");
           create.id = "admin-new-phone-order";
           create.type = "button";
-          create.className = "mx-auto min-h-11 max-w-full rounded-xl bg-graphite px-4 text-sm font-bold text-white hover:bg-aura";
+          create.className = "mx-auto min-h-11 min-w-0 max-w-full break-words rounded-xl bg-graphite px-4 text-sm font-bold text-white hover:bg-aura";
           create.textContent = t("Créer une commande pour {phone}", { phone: "\u2066" + (phone || customer.email) + "\u2069" });
           create.onclick = () => showPhoneOrderForm({
             creation: customer ? { ...result.creation, ...customer } : result.creation, opener: create, apiRequest, formatPrice, localizedSubscriptionName,
@@ -676,7 +676,7 @@ export function createAdmin({
               void loadAdminAudit();
             }
           });
-          list.append(create);
+          list.prepend(create);
         }
         list.querySelectorAll(".admin-baridimob").forEach(button => {
           button.onclick = () => {
