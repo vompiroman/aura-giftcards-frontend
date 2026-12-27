@@ -1099,6 +1099,7 @@ const phrases = [
   ["Profils disponibles", "profiles available", "ملفات متاحة"],
   ["Ajouter des profils", "Add profiles", "إضافة ملفات"],
   ["Ajouté", "Added", "أضيف"],
+  ["Ajouté !", "Added!", "تمت الإضافة!"],
   ["Profils ajoutés au stock. Choisis les commandes avec Attribution manuelle.", "Profiles added to stock. Choose orders using Manual assignment.", "تمت إضافة الملفات إلى المخزون. اختر الطلبات باستخدام التخصيص اليدوي."],
   ["Profils ajoutés au stock. Les commandes payées en attente ont été traitées.", "Profiles added to stock. Pending paid orders have been processed.", "تمت إضافة الملفات إلى المخزون ومعالجة الطلبات المدفوعة المعلقة."],
   ["Profils ajoutés au stock.", "Profiles added to stock.", "تمت إضافة الملفات إلى المخزون."],

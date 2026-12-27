@@ -320,6 +320,12 @@ html[lang="ar"] .language-menu-title { letter-spacing: 0; text-transform: none; 
 }
 .session-signout.hidden { display: none !important; }
 .header-session-signout { display: none; }
+/* Le lien Administration prend la place du texte « Se déconnecter » : l'icône garde son nom accessible. */
+.header-nav:has(.admin-link:not(.hidden)) ~ div .header-session-signout span { display: none; }
+@media (max-width: 359px) {
+  .header-brand { gap: .5rem; }
+  .header-brand-logo { width: 2.5rem; height: 2.5rem; }
+}
 
 .tracking-steps { isolation: isolate; }
 .tracking-step-line {
@@ -614,7 +620,7 @@ details[open] > summary::after { transform: rotate(225deg); }
   background-size: 32px 32px;
 }
 .app-watermark { filter: grayscale(1); opacity: .05; }
-.toast-show { transform: translateY(0); opacity: 1; }
+.toast-show { transform: translate(-50%, 0); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -627,7 +633,12 @@ details[open] > summary::after { transform: rotate(225deg); }
 @media (max-width: 767px) {
   body.has-mobile-cart-bar { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
   .whatsapp-float { display: none !important; }
-  body.has-mobile-cart-bar #toast { bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
+  body.has-mobile-cart-bar :is(#toast, #marketing-consent-banner) { bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
+}
+
+/* Le bandeau occupe déjà le bas de l'écran : la notification passe sous l'en-tête. */
+@media (max-width: 1023px) {
+  body:has(#marketing-consent-banner:not(.hidden)) #toast { top: 9.5rem; bottom: auto; }
 }
 
 @media (min-width: 768px) {
